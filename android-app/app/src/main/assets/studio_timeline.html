@@ -1,0 +1,919 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+  <meta name="color-scheme" content="dark">
+  <title>AntiGem VFX Timeline Studio</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #080a10;
+      --surface: #10141f;
+      --surface-2: #171d2c;
+      --border: #2a344c;
+      --text: #f3f6ff;
+      --muted: #9aa9c4;
+      --cyan: #00e5ff;
+      --crimson: #ff2e63;
+      --purple: #a777ff;
+      --green: #22e58b;
+      --amber: #ffb703;
+      --scrollbar-thumb: #4b5c7e;
+      --scrollbar-track: #0d111a;
+      --px-per-sec: 110;
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, Roboto, sans-serif;
+      overflow: hidden;
+    }
+
+    .app {
+      display: grid;
+      grid-template-rows: auto minmax(180px, 44%) auto 1fr auto;
+      height: 100%;
+      width: 100%;
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 10px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .brand {
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      color: var(--cyan);
+      white-space: nowrap;
+    }
+
+    select, button {
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 12px;
+      padding: 5px 8px;
+      min-height: 30px;
+    }
+
+    select { flex: 1; min-width: 90px; }
+
+    button.render-btn {
+      background: var(--cyan);
+      color: #001a20;
+      border-color: var(--cyan);
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 8px;
+      border-radius: 999px;
+      font-size: 10px;
+      font-weight: 700;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      white-space: nowrap;
+    }
+
+    .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--crimson);
+    }
+    .pill.live .dot { background: var(--green); box-shadow: 0 0 8px var(--green); }
+
+    /* 9:16 Live Preview Stage */
+    .stage {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 10px;
+      background: radial-gradient(circle at 50% 35%, #162038 0%, var(--bg) 72%);
+      overflow: hidden;
+    }
+
+    .phone-frame {
+      position: relative;
+      height: 100%;
+      aspect-ratio: 9 / 16;
+      max-width: 100%;
+      border-radius: 14px;
+      overflow: hidden;
+      background: #04060a;
+      border: 1px solid var(--border);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+    }
+
+    .phone-frame video {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .stage-overlay {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 8px;
+    }
+
+    .hud-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 4px;
+      font-size: 9px;
+      font-weight: 700;
+    }
+
+    .hud-chip {
+      background: rgba(8, 10, 16, 0.78);
+      border: 1px solid rgba(0, 229, 255, 0.55);
+      color: var(--text);
+      padding: 2px 6px;
+      border-radius: 6px;
+      text-transform: uppercase;
+    }
+
+    .hud-chip.vfx-active {
+      border-color: var(--crimson);
+      color: #ffd5e0;
+      box-shadow: 0 0 12px rgba(255, 46, 99, 0.45);
+    }
+
+    .mg-live-preview {
+      text-align: center;
+      font-weight: 900;
+      font-size: 15px;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: #fff;
+      text-shadow: -2px 0 #ff2e63, 2px 0 #00e5ff, 0 2px 10px #000;
+      transition: opacity 0.16s ease, transform 0.16s ease;
+    }
+
+    .phone-frame.beat-flash {
+      box-shadow: 0 0 0 2px var(--cyan), 0 0 28px rgba(0, 229, 255, 0.45);
+    }
+
+    .empty-stage {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 12px;
+      text-align: center;
+      color: var(--muted);
+      font-size: 11px;
+    }
+
+    /* Transport Bar */
+    .transport {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 10px;
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      border-bottom: 1px solid var(--border);
+      font-size: 11px;
+    }
+
+    .timecode {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      color: var(--cyan);
+      font-weight: 700;
+      min-width: 96px;
+    }
+
+    .zoom-wrap {
+      margin-left: auto;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--muted);
+    }
+
+    input[type="range"] {
+      accent-color: var(--cyan);
+      width: 90px;
+    }
+
+    /* Multi-Track Timeline */
+    .timeline-shell {
+      display: grid;
+      grid-template-columns: 78px 1fr;
+      overflow: hidden;
+      background: #0a0d15;
+    }
+
+    .track-headers {
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+    }
+
+    .ruler-spacer {
+      height: 24px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      padding-left: 8px;
+      font-size: 9px;
+      color: var(--muted);
+      font-weight: 700;
+    }
+
+    .track-label {
+      height: 52px;
+      border-bottom: 1px solid #1b2234;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      padding: 0 8px;
+      font-size: 10px;
+      font-weight: 700;
+    }
+
+    .track-label small {
+      color: var(--muted);
+      font-weight: 500;
+      font-size: 9px;
+    }
+
+    .scroller {
+      overflow-x: auto;
+      overflow-y: hidden;
+      position: relative;
+      scrollbar-width: thin;
+      scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+    }
+
+    @supports not (scrollbar-color: auto) {
+      .scroller { scrollbar-width: auto; }
+      .scroller::-webkit-scrollbar { width: 8px; height: 8px; }
+      .scroller::-webkit-scrollbar-thumb { background: var(--scrollbar-thumb); border-radius: 4px; }
+      .scroller::-webkit-scrollbar-track { background: var(--scrollbar-track); }
+    }
+
+    .lanes {
+      position: relative;
+      min-width: 100%;
+      height: 232px;
+    }
+
+    .ruler {
+      position: relative;
+      height: 24px;
+      border-bottom: 1px solid var(--border);
+      background: #0e1320;
+      cursor: pointer;
+    }
+
+    .tick {
+      position: absolute;
+      top: 0;
+      height: 100%;
+      border-left: 1px solid #2b354e;
+      padding-left: 3px;
+      font-size: 9px;
+      color: var(--muted);
+      font-family: ui-monospace, monospace;
+      pointer-events: none;
+    }
+
+    .lane {
+      position: relative;
+      height: 52px;
+      border-bottom: 1px solid #182032;
+    }
+
+    .beat-line {
+      position: absolute;
+      top: 24px;
+      bottom: 0;
+      width: 1px;
+      border-left: 1px dashed rgba(255, 183, 3, 0.45);
+      pointer-events: none;
+      z-index: 2;
+    }
+
+    .clip {
+      position: absolute;
+      top: 7px;
+      height: 38px;
+      border-radius: 7px;
+      padding: 4px 7px;
+      font-size: 10px;
+      font-weight: 700;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+      border: 1px solid transparent;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      z-index: 3;
+      cursor: pointer;
+    }
+
+    .clip sub {
+      font-size: 8px;
+      font-weight: 500;
+      opacity: 0.85;
+      line-height: 1.1;
+    }
+
+    .clip.video { background: rgba(0, 229, 255, 0.16); border-color: var(--cyan); color: #d8fbff; }
+    .clip.vfx { background: rgba(255, 46, 99, 0.20); border-color: var(--crimson); color: #ffe0e9; }
+    .clip.mg { background: rgba(167, 119, 255, 0.22); border-color: var(--purple); color: #efe7ff; }
+    .clip.audio { background: rgba(34, 229, 139, 0.16); border-color: var(--green); color: #dcffef; }
+
+    .clip.just-edited {
+      animation: pulseEdit 0.9s ease-out;
+    }
+
+    @keyframes pulseEdit {
+      0% { transform: scale(0.92); box-shadow: 0 0 0 0 rgba(0, 229, 255, 0.85); }
+      45% { transform: scale(1.03); box-shadow: 0 0 18px 4px rgba(0, 229, 255, 0.5); }
+      100% { transform: scale(1); box-shadow: none; }
+    }
+
+    .playhead {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 2px;
+      background: var(--cyan);
+      box-shadow: 0 0 10px var(--cyan);
+      pointer-events: none;
+      z-index: 10;
+    }
+
+    .playhead::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: -5px;
+      width: 12px;
+      height: 10px;
+      background: var(--cyan);
+      clip-path: polygon(0 0, 100% 0, 50% 100%);
+    }
+
+    /* Footer ticker + render bar */
+    footer {
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      padding: 6px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .progress-track {
+      height: 4px;
+      width: 100%;
+      background: #1a2235;
+      border-radius: 99px;
+      overflow: hidden;
+      display: none;
+    }
+    .progress-track.active { display: block; }
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--cyan), var(--crimson));
+      transition: width 0.25s ease;
+    }
+
+    .ticker {
+      font-family: ui-monospace, monospace;
+      font-size: 10px;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <span class="brand">ANTIGEM</span>
+      <select id="projectSelect" aria-label="Active project"></select>
+      <span id="wsPill" class="pill"><span class="dot"></span><span id="wsLabel">OFFLINE</span></span>
+      <button id="renderBtn" class="render-btn" type="button">Render</button>
+    </header>
+
+    <section class="stage">
+      <div id="phoneFrame" class="phone-frame">
+        <video id="previewVideo" playsinline preload="metadata"></video>
+        <div id="emptyStage" class="empty-stage">
+          <strong>9:16 Live Preview</strong>
+          <span>Connect Termux engine to stream clips &amp; live agent edits</span>
+        </div>
+        <div class="stage-overlay">
+          <div class="hud-top">
+            <span id="resBadge" class="hud-chip">1080×1920</span>
+            <span id="vfxBadge" class="hud-chip vfx-active" style="display:none">VFX</span>
+          </div>
+          <div id="mgOverlay" class="mg-live-preview" style="opacity:0"></div>
+          <div class="hud-top">
+            <span id="bpmBadge" class="hud-chip" style="display:none"></span>
+            <span id="clipBadge" class="hud-chip">READY</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="transport">
+      <button id="playBtn" type="button" aria-label="Play or pause">Play</button>
+      <span id="timecode" class="timecode">00:00.00 / 00:00.00</span>
+      <div class="zoom-wrap">
+        <label for="zoomSlider">Zoom</label>
+        <input id="zoomSlider" type="range" min="40" max="260" step="10" value="110">
+      </div>
+    </section>
+
+    <section class="timeline-shell">
+      <div class="track-headers">
+        <div class="ruler-spacer">TIME</div>
+        <div class="track-label" style="color:var(--cyan)">Video<small>Base 9:16</small></div>
+        <div class="track-label" style="color:var(--crimson)">VFX<small>Glow/LUT</small></div>
+        <div class="track-label" style="color:var(--purple)">Motion<small>RGBA HUD</small></div>
+        <div class="track-label" style="color:var(--green)">Audio<small>BGM/VO/SFX</small></div>
+      </div>
+      <div id="timelineScroller" class="scroller">
+        <div id="lanes" class="lanes">
+          <div id="ruler" class="ruler"></div>
+          <div id="laneVideo" class="lane"></div>
+          <div id="laneVfx" class="lane"></div>
+          <div id="laneMg" class="lane"></div>
+          <div id="laneAudio" class="lane"></div>
+          <div id="beatLayer"></div>
+          <div id="playhead" class="playhead" style="left:0px"></div>
+        </div>
+      </div>
+    </section>
+
+    <footer>
+      <div id="progressTrack" class="progress-track"><div id="progressFill" class="progress-fill"></div></div>
+      <div id="ticker" class="ticker">Waiting for ws://127.0.0.1:8765/ws/timeline...</div>
+    </footer>
+  </div>
+
+  <script>
+    (() => {
+      const state = {
+        wsUrl: 'ws://127.0.0.1:8765/ws/timeline',
+        httpBase: 'http://127.0.0.1:8765',
+        projectId: 'demo_reel',
+        pxPerSec: 110,
+        playheadSec: 0,
+        playing: false,
+        rafId: null,
+        lastTickMs: 0,
+        timeline: null,
+        ws: null,
+        reconnectTimer: null,
+        editedIds: new Set(),
+      };
+
+      const el = {
+        projectSelect: document.getElementById('projectSelect'),
+        wsPill: document.getElementById('wsPill'),
+        wsLabel: document.getElementById('wsLabel'),
+        renderBtn: document.getElementById('renderBtn'),
+        phoneFrame: document.getElementById('phoneFrame'),
+        video: document.getElementById('previewVideo'),
+        emptyStage: document.getElementById('emptyStage'),
+        resBadge: document.getElementById('resBadge'),
+        vfxBadge: document.getElementById('vfxBadge'),
+        bpmBadge: document.getElementById('bpmBadge'),
+        clipBadge: document.getElementById('clipBadge'),
+        mgOverlay: document.getElementById('mgOverlay'),
+        playBtn: document.getElementById('playBtn'),
+        timecode: document.getElementById('timecode'),
+        zoomSlider: document.getElementById('zoomSlider'),
+        lanes: document.getElementById('lanes'),
+        ruler: document.getElementById('ruler'),
+        laneVideo: document.getElementById('laneVideo'),
+        laneVfx: document.getElementById('laneVfx'),
+        laneMg: document.getElementById('laneMg'),
+        laneAudio: document.getElementById('laneAudio'),
+        beatLayer: document.getElementById('beatLayer'),
+        playhead: document.getElementById('playhead'),
+        progressTrack: document.getElementById('progressTrack'),
+        progressFill: document.getElementById('progressFill'),
+        ticker: document.getElementById('ticker'),
+      };
+
+      function logTicker(msg) {
+        el.ticker.textContent = msg;
+      }
+
+      function fmtTime(sec) {
+        const s = Math.max(0, Number(sec) || 0);
+        const mins = Math.floor(s / 60);
+        const rem = (s % 60).toFixed(2).padStart(5, '0');
+        return `${String(mins).padStart(2, '0')}:${rem}`;
+      }
+
+      function clipDuration(clip) {
+        if (!clip.speed_ramps || clip.speed_ramps.length === 0) {
+          return Math.max(0.1, (clip.out_sec ?? 0) - (clip.in_sec ?? 0));
+        }
+        const raw = Math.max(0.1, (clip.out_sec ?? 0) - (clip.in_sec ?? 0));
+        const avg = clip.speed_ramps.reduce((a, k) => a + (k.speed || 1), 0) / clip.speed_ramps.length;
+        return Math.max(0.1, raw / Math.max(0.1, avg));
+      }
+
+      function totalDuration() {
+        const d = state.timeline?.duration_sec || 0;
+        return Math.max(d, 6);
+      }
+
+      function setWsStatus(live, label) {
+        el.wsPill.classList.toggle('live', live);
+        el.wsLabel.textContent = label || (live ? 'LIVE' : 'OFFLINE');
+      }
+
+      function makeClipNode(cssClass, leftSec, durSec, title, subtitle, id) {
+        const node = document.createElement('div');
+        node.className = `clip ${cssClass}`;
+        if (state.editedIds.has(id)) node.classList.add('just-edited');
+        node.style.left = `${Math.round(leftSec * state.pxPerSec)}px`;
+        node.style.width = `${Math.max(26, Math.round(durSec * state.pxPerSec))}px`;
+        const main = document.createElement('span');
+        main.textContent = title;
+        node.appendChild(main);
+        if (subtitle) {
+          const sub = document.createElement('sub');
+          sub.textContent = subtitle;
+          node.appendChild(sub);
+        }
+        node.addEventListener('click', () => {
+          seekTo(leftSec);
+        });
+        return node;
+      }
+
+      function renderTimeline() {
+        const dur = totalDuration();
+        const widthPx = Math.max(window.innerWidth, Math.ceil((dur + 1.5) * state.pxPerSec));
+        el.lanes.style.width = `${widthPx}px`;
+
+        // Ruler ticks
+        const ticks = [];
+        const step = state.pxPerSec < 70 ? 2 : 1;
+        for (let t = 0; t <= Math.ceil(dur + 1); t += step) {
+          const tick = document.createElement('div');
+          tick.className = 'tick';
+          tick.style.left = `${t * state.pxPerSec}px`;
+          tick.textContent = `${t}s`;
+          ticks.push(tick);
+        }
+        el.ruler.replaceChildren(...ticks);
+
+        const tl = state.timeline;
+        const tracks = tl?.tracks || { video: [], vfx: [], motion_graphics: [], audio: [] };
+
+        el.resBadge.textContent = `${tl?.width || 1080}×${tl?.height || 1920} ${tl?.fps || 30}p`;
+        if (tl?.bpm) {
+          el.bpmBadge.style.display = 'inline-block';
+          el.bpmBadge.textContent = `${tl.bpm} BPM`;
+        } else {
+          el.bpmBadge.style.display = 'none';
+        }
+
+        // Track 1: Video
+        el.laneVideo.replaceChildren(
+          ...(tracks.video || []).map((c) => {
+            const rampInfo = c.speed_ramps?.length ? `⚡${c.speed_ramps.length}kf` : '1.0x';
+            return makeClipNode('video', c.start_sec, clipDuration(c), c.label || c.id, rampInfo, c.id);
+          })
+        );
+
+        // Track 2: VFX
+        el.laneVfx.replaceChildren(
+          ...(tracks.vfx || []).map((v) =>
+            makeClipNode(
+              'vfx',
+              v.start_sec,
+              Math.max(0.1, v.end_sec - v.start_sec),
+              v.label || v.preset,
+              `${Math.round((v.intensity ?? 0.75) * 100)}%`,
+              v.id
+            )
+          )
+        );
+
+        // Track 3: Motion Graphics
+        el.laneMg.replaceChildren(
+          ...(tracks.motion_graphics || []).map((m) =>
+            makeClipNode(
+              'mg',
+              m.start_sec,
+              m.duration_sec || 1.5,
+              m.text || m.type,
+              m.type,
+              m.id
+            )
+          )
+        );
+
+        // Track 4: Audio / SFX
+        el.laneAudio.replaceChildren(
+          ...(tracks.audio || []).map((a) => {
+            const adur = a.out_sec ? Math.max(0.2, a.out_sec - (a.in_sec || 0)) : dur;
+            const roleTag = a.ducking?.enabled ? `${a.role.toUpperCase()} • DUCK` : a.role.toUpperCase();
+            return makeClipNode('audio', a.start_sec, adur, a.label || a.role, roleTag, a.id);
+          })
+        );
+
+        // Beat markers
+        const beatNodes = (tl?.beat_markers || []).map((b) => {
+          const line = document.createElement('div');
+          line.className = 'beat-line';
+          line.style.left = `${Math.round(b.time_sec * state.pxPerSec)}px`;
+          line.style.opacity = String(0.3 + 0.65 * (b.strength ?? 1));
+          return line;
+        });
+        el.beatLayer.replaceChildren(...beatNodes);
+
+        updatePreviewSource();
+        updatePlayheadUI();
+      }
+
+      function updatePreviewSource() {
+        const tl = state.timeline;
+        if (!tl) return;
+        const exp = tl.last_export_path;
+        let nextSrc = '';
+        if (exp) {
+          const name = exp.split('/').pop();
+          nextSrc = `${state.httpBase}/api/projects/${tl.project_id}/exports/${encodeURIComponent(name)}?t=${encodeURIComponent(tl.updated_at || '')}`;
+        } else if (tl.tracks?.video?.length) {
+          const first = tl.tracks.video[0].source_path.split('/').pop();
+          nextSrc = `${state.httpBase}/api/projects/${tl.project_id}/media/${encodeURIComponent(first)}`;
+        }
+        if (nextSrc && el.video.dataset.src !== nextSrc) {
+          el.video.dataset.src = nextSrc;
+          el.video.src = nextSrc;
+          el.emptyStage.style.display = 'none';
+        }
+      }
+
+      function updatePlayheadUI() {
+        const t = state.playheadSec;
+        const total = state.timeline?.duration_sec || 0;
+        el.playhead.style.left = `${Math.round(t * state.pxPerSec)}px`;
+        el.timecode.textContent = `${fmtTime(t)} / ${fmtTime(total)}`;
+
+        const tracks = state.timeline?.tracks;
+        if (!tracks) return;
+
+        // Active VFX badge
+        const activeVfx = (tracks.vfx || []).find((v) => t >= v.start_sec && t <= v.end_sec);
+        if (activeVfx) {
+          el.vfxBadge.style.display = 'inline-block';
+          el.vfxBadge.textContent = activeVfx.preset.replaceAll('_', ' ');
+        } else {
+          el.vfxBadge.style.display = 'none';
+        }
+
+        // Active Motion Graphic live overlay
+        const activeMg = (tracks.motion_graphics || []).find(
+          (m) => t >= m.start_sec && t <= m.start_sec + m.duration_sec
+        );
+        if (activeMg) {
+          el.mgOverlay.textContent = activeMg.text || activeMg.type;
+          el.mgOverlay.style.opacity = '1';
+        } else {
+          el.mgOverlay.style.opacity = '0';
+        }
+
+        // Active video clip label
+        const activeClip = (tracks.video || []).find(
+          (c) => t >= c.start_sec && t <= c.start_sec + clipDuration(c)
+        );
+        el.clipBadge.textContent = activeClip ? (activeClip.label || 'CLIP') : 'GAP';
+
+        // Beat flash ring
+        const nearBeat = (state.timeline?.beat_markers || []).some(
+          (b) => Math.abs(b.time_sec - t) < 0.06
+        );
+        el.phoneFrame.classList.toggle('beat-flash', nearBeat);
+      }
+
+      function seekTo(sec) {
+        const maxDur = Math.max(0.1, state.timeline?.duration_sec || 6);
+        state.playheadSec = Math.max(0, Math.min(sec, maxDur));
+        if (el.video.readyState >= 1) {
+          el.video.currentTime = Math.min(state.playheadSec, el.video.duration || state.playheadSec);
+        }
+        updatePlayheadUI();
+      }
+
+      function tickPlayback(now) {
+        if (!state.playing) return;
+        const dt = (now - state.lastTickMs) / 1000;
+        state.lastTickMs = now;
+        const maxDur = Math.max(0.1, state.timeline?.duration_sec || 6);
+        state.playheadSec += dt;
+        if (state.playheadSec >= maxDur) {
+          state.playheadSec = 0;
+          if (el.video.readyState >= 1) el.video.currentTime = 0;
+        }
+        updatePlayheadUI();
+        state.rafId = requestAnimationFrame(tickPlayback);
+      }
+
+      function togglePlay() {
+        state.playing = !state.playing;
+        el.playBtn.textContent = state.playing ? 'Pause' : 'Play';
+        if (state.playing) {
+          state.lastTickMs = performance.now();
+          el.video.play().catch(() => {});
+          state.rafId = requestAnimationFrame(tickPlayback);
+        } else {
+          el.video.pause();
+          if (state.rafId) cancelAnimationFrame(state.rafId);
+        }
+      }
+
+      function markDiffIds(diff) {
+        state.editedIds.clear();
+        const tracks = diff?.tracks || {};
+        for (const tname of Object.keys(tracks)) {
+          const delta = tracks[tname];
+          for (const item of [...(delta.added || []), ...(delta.updated || [])]) {
+            if (item?.id) state.editedIds.add(item.id);
+          }
+        }
+      }
+
+      function populateProjectSelect(list) {
+        const opts = (list || []).map((p) => {
+          const opt = document.createElement('option');
+          opt.value = p.project_id;
+          opt.textContent = `${p.name} (${p.project_id})`;
+          opt.selected = p.project_id === state.projectId;
+          return opt;
+        });
+        if (opts.length === 0) {
+          const fallback = document.createElement('option');
+          fallback.value = state.projectId;
+          fallback.textContent = state.projectId;
+          opts.push(fallback);
+        }
+        el.projectSelect.replaceChildren(...opts);
+      }
+
+      function subscribeProject(pid) {
+        state.projectId = pid;
+        if (state.ws && state.ws.readyState === WebSocket.OPEN) {
+          state.ws.send(JSON.stringify({ action: 'subscribe', project_id: pid }));
+        }
+        if (window.AndroidTimeline?.onProjectSelected) {
+          window.AndroidTimeline.onProjectSelected(pid);
+        }
+      }
+
+      function connectWs() {
+        if (state.reconnectTimer) {
+          clearTimeout(state.reconnectTimer);
+          state.reconnectTimer = null;
+        }
+        if (state.ws) {
+          try { state.ws.close(); } catch (_) {}
+        }
+        setWsStatus(false, 'SYNC...');
+        let ws;
+        try {
+          ws = new WebSocket(state.wsUrl);
+        } catch (err) {
+          logTicker(`WS error: ${err.message}`);
+          state.reconnectTimer = setTimeout(connectWs, 2500);
+          return;
+        }
+        state.ws = ws;
+
+        ws.addEventListener('open', () => {
+          setWsStatus(true, 'LIVE');
+          logTicker(`Connected to ${state.wsUrl}`);
+          ws.send(JSON.stringify({ action: 'subscribe', project_id: state.projectId }));
+        });
+
+        ws.addEventListener('message', (ev) => {
+          let msg;
+          try { msg = JSON.parse(ev.data); } catch (_) { return; }
+          if (msg.event === 'hello') {
+            populateProjectSelect(msg.projects || []);
+          } else if (msg.event === 'timeline_snapshot') {
+            state.timeline = msg.timeline;
+            state.editedIds.clear();
+            renderTimeline();
+            logTicker(`Loaded ${msg.project_id} (${msg.timeline?.duration_sec || 0}s)`);
+          } else if (msg.event === 'timeline_update') {
+            if (!state.projectId || msg.project_id === state.projectId) {
+              state.timeline = msg.timeline;
+              markDiffIds(msg.diff);
+              renderTimeline();
+              logTicker(`LIVE EDIT → ${msg.action}`);
+            }
+          } else if (msg.event === 'render_progress') {
+            el.progressTrack.classList.add('active');
+            el.progressFill.style.width = `${msg.percent || 0}%`;
+            logTicker(`RENDER ${msg.percent || 0}%: ${msg.message || msg.stage}`);
+          } else if (msg.event === 'render_complete') {
+            el.progressFill.style.width = '100%';
+            logTicker(`RENDER COMPLETE → ${msg.result?.output_path || 'final.mp4'}`);
+            setTimeout(() => el.progressTrack.classList.remove('active'), 2500);
+          } else if (msg.event === 'render_error') {
+            el.progressTrack.classList.remove('active');
+            logTicker(`RENDER ERROR: ${msg.error}`);
+          } else if (msg.event === 'agent_log') {
+            logTicker(`[${(msg.phase || 'info').toUpperCase()}] ${msg.tool ? msg.tool + ': ' : ''}${msg.message}`);
+          }
+        });
+
+        ws.addEventListener('close', () => {
+          setWsStatus(false, 'RETRY');
+          state.reconnectTimer = setTimeout(connectWs, 2500);
+        });
+      }
+
+      // Controls
+      el.playBtn.addEventListener('click', togglePlay);
+      el.zoomSlider.addEventListener('input', (e) => {
+        state.pxPerSec = Number(e.target.value) || 110;
+        renderTimeline();
+      });
+      el.ruler.addEventListener('click', (e) => {
+        const rect = el.ruler.getBoundingClientRect();
+        const x = e.clientX - rect.left;
+        seekTo(x / state.pxPerSec);
+      });
+      el.projectSelect.addEventListener('change', (e) => {
+        subscribeProject(e.target.value);
+      });
+      el.renderBtn.addEventListener('click', () => {
+        if (window.AndroidTimeline?.requestRender) {
+          window.AndroidTimeline.requestRender(state.projectId);
+          logTicker(`Requested render for ${state.projectId}...`);
+        } else {
+          fetch(`${state.httpBase}/api/projects/${encodeURIComponent(state.projectId)}/render`, {
+            method: 'POST',
+          })
+            .then(() => logTicker(`Queued render for ${state.projectId}`))
+            .catch((err) => logTicker(`Render request failed: ${err.message}`));
+        }
+      });
+
+      window.AntiGemTimeline = {
+        configure(wsUrl, httpBase, projectId) {
+          const needsReconnect = wsUrl !== state.wsUrl || !state.ws || state.ws.readyState > 1;
+          if (wsUrl) state.wsUrl = wsUrl;
+          if (httpBase) state.httpBase = httpBase.replace(/\/+$/, '');
+          if (projectId) state.projectId = projectId;
+          if (needsReconnect) connectWs();
+          else subscribeProject(state.projectId);
+        },
+      };
+
+      renderTimeline();
+      connectWs();
+    })();
+  </script>
+</body>
+</html>
