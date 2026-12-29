@@ -21,7 +21,6 @@
       --amber: #ffb703;
       --scrollbar-thumb: #4b5c7e;
       --scrollbar-track: #0d111a;
-      --px-per-sec: 110;
     }
 
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -39,7 +38,7 @@
 
     .app {
       display: grid;
-      grid-template-rows: auto minmax(180px, 44%) auto 1fr auto;
+      grid-template-rows: auto minmax(160px, 40%) auto 1fr auto;
       height: 100%;
       width: 100%;
     }
@@ -47,14 +46,14 @@
     header {
       display: flex;
       align-items: center;
-      gap: 8px;
-      padding: 8px 10px;
+      gap: 6px;
+      padding: 7px 8px;
       background: var(--surface);
       border-bottom: 1px solid var(--border);
     }
 
     .brand {
-      font-size: 12px;
+      font-size: 11px;
       font-weight: 800;
       letter-spacing: 0.06em;
       color: var(--cyan);
@@ -65,29 +64,44 @@
       background: var(--surface-2);
       color: var(--text);
       border: 1px solid var(--border);
-      border-radius: 8px;
-      font-size: 12px;
-      padding: 5px 8px;
-      min-height: 30px;
+      border-radius: 7px;
+      font-size: 11px;
+      padding: 4px 7px;
+      min-height: 28px;
+      cursor: pointer;
     }
 
-    select { flex: 1; min-width: 90px; }
+    select { flex: 1; min-width: 72px; }
+    button:disabled { opacity: 0.4; cursor: default; }
 
     button.render-btn {
       background: var(--cyan);
       color: #001a20;
       border-color: var(--cyan);
       font-weight: 700;
-      cursor: pointer;
+    }
+
+    button.share-btn {
+      background: rgba(34, 229, 139, 0.16);
+      color: var(--green);
+      border-color: var(--green);
+      font-weight: 700;
+    }
+
+    button.del-btn {
+      background: rgba(255, 46, 99, 0.16);
+      color: #ffd0dc;
+      border-color: var(--crimson);
+      font-weight: 700;
     }
 
     .pill {
       display: inline-flex;
       align-items: center;
-      gap: 5px;
-      padding: 4px 8px;
+      gap: 4px;
+      padding: 3px 6px;
       border-radius: 999px;
-      font-size: 10px;
+      font-size: 9px;
       font-weight: 700;
       border: 1px solid var(--border);
       background: var(--surface-2);
@@ -95,8 +109,8 @@
     }
 
     .dot {
-      width: 7px;
-      height: 7px;
+      width: 6px;
+      height: 6px;
       border-radius: 50%;
       background: var(--crimson);
     }
@@ -108,7 +122,7 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      padding: 10px;
+      padding: 8px;
       background: radial-gradient(circle at 50% 35%, #162038 0%, var(--bg) 72%);
       overflow: hidden;
     }
@@ -123,6 +137,7 @@
       background: #04060a;
       border: 1px solid var(--border);
       box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+      transition: box-shadow 0.12s ease;
     }
 
     .phone-frame video {
@@ -130,6 +145,31 @@
       height: 100%;
       object-fit: cover;
       display: block;
+      transition: filter 0.16s ease, transform 0.16s ease;
+    }
+
+    /* Live CSS VFX Preview Approximations */
+    .phone-frame.fx-dark_moody_glow video {
+      filter: contrast(1.28) brightness(0.92) saturate(1.12);
+    }
+    .phone-frame.fx-dark_moody_glow::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background: radial-gradient(circle at 50% 35%, rgba(255, 224, 150, 0.22), transparent 55%),
+                  radial-gradient(circle at 50% 50%, transparent 45%, rgba(0, 0, 0, 0.55));
+    }
+    .phone-frame.fx-rgb_glitch video {
+      filter: contrast(1.22) hue-rotate(-14deg) saturate(1.5);
+      transform: scale(1.03) translateX(1px);
+    }
+    .phone-frame.fx-radial_zoom_blur video {
+      transform: scale(1.07);
+      filter: blur(1.2px) contrast(1.12);
+    }
+    .phone-frame.fx-cinematic_lut video {
+      filter: contrast(1.16) sepia(0.14) saturate(1.2);
     }
 
     .stage-overlay {
@@ -140,6 +180,7 @@
       flex-direction: column;
       justify-content: space-between;
       padding: 8px;
+      z-index: 4;
     }
 
     .hud-top {
@@ -174,7 +215,7 @@
       text-transform: uppercase;
       color: #fff;
       text-shadow: -2px 0 #ff2e63, 2px 0 #00e5ff, 0 2px 10px #000;
-      transition: opacity 0.16s ease, transform 0.16s ease;
+      transition: opacity 0.14s ease, transform 0.14s ease;
     }
 
     .phone-frame.beat-flash {
@@ -194,42 +235,46 @@
       font-size: 11px;
     }
 
-    /* Transport Bar */
+    /* Transport & Edit Bar */
     .transport {
       display: flex;
       align-items: center;
-      gap: 8px;
-      padding: 6px 10px;
+      gap: 5px;
+      padding: 5px 8px;
       background: var(--surface);
       border-top: 1px solid var(--border);
       border-bottom: 1px solid var(--border);
       font-size: 11px;
+      flex-wrap: nowrap;
+      overflow-x: auto;
     }
 
     .timecode {
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
       color: var(--cyan);
       font-weight: 700;
-      min-width: 96px;
+      font-size: 10px;
+      white-space: nowrap;
     }
 
     .zoom-wrap {
       margin-left: auto;
       display: flex;
       align-items: center;
-      gap: 6px;
+      gap: 4px;
       color: var(--muted);
+      font-size: 10px;
     }
 
     input[type="range"] {
       accent-color: var(--cyan);
-      width: 90px;
+      width: 68px;
     }
 
-    /* Multi-Track Timeline */
+    /* Multi-Track Interactive Timeline */
     .timeline-shell {
       display: grid;
-      grid-template-columns: 78px 1fr;
+      grid-template-columns: 74px 1fr;
       overflow: hidden;
       background: #0a0d15;
     }
@@ -246,8 +291,8 @@
       border-bottom: 1px solid var(--border);
       display: flex;
       align-items: center;
-      padding-left: 8px;
-      font-size: 9px;
+      padding-left: 7px;
+      font-size: 8px;
       color: var(--muted);
       font-weight: 700;
     }
@@ -258,7 +303,7 @@
       display: flex;
       flex-direction: column;
       justify-content: center;
-      padding: 0 8px;
+      padding: 0 7px;
       font-size: 10px;
       font-weight: 700;
     }
@@ -266,7 +311,7 @@
     .track-label small {
       color: var(--muted);
       font-weight: 500;
-      font-size: 9px;
+      font-size: 8px;
     }
 
     .scroller {
@@ -295,7 +340,8 @@
       height: 24px;
       border-bottom: 1px solid var(--border);
       background: #0e1320;
-      cursor: pointer;
+      cursor: ew-resize;
+      touch-action: none;
     }
 
     .tick {
@@ -331,7 +377,7 @@
       top: 7px;
       height: 38px;
       border-radius: 7px;
-      padding: 4px 7px;
+      padding: 4px 14px 4px 7px;
       font-size: 10px;
       font-weight: 700;
       overflow: hidden;
@@ -342,7 +388,21 @@
       flex-direction: column;
       justify-content: center;
       z-index: 3;
-      cursor: pointer;
+      cursor: grab;
+      touch-action: none;
+      user-select: none;
+    }
+
+    .clip.selected {
+      outline: 2px solid #ffffff;
+      outline-offset: 1px;
+      z-index: 6;
+    }
+
+    .clip.dragging {
+      cursor: grabbing;
+      opacity: 0.9;
+      z-index: 8;
     }
 
     .clip sub {
@@ -352,17 +412,26 @@
       line-height: 1.1;
     }
 
+    .trim-handle {
+      position: absolute;
+      top: 0;
+      right: 0;
+      width: 11px;
+      height: 100%;
+      cursor: ew-resize;
+      background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.3));
+      border-left: 1px solid rgba(255, 255, 255, 0.4);
+    }
+
     .clip.video { background: rgba(0, 229, 255, 0.16); border-color: var(--cyan); color: #d8fbff; }
     .clip.vfx { background: rgba(255, 46, 99, 0.20); border-color: var(--crimson); color: #ffe0e9; }
     .clip.mg { background: rgba(167, 119, 255, 0.22); border-color: var(--purple); color: #efe7ff; }
     .clip.audio { background: rgba(34, 229, 139, 0.16); border-color: var(--green); color: #dcffef; }
 
-    .clip.just-edited {
-      animation: pulseEdit 0.9s ease-out;
-    }
+    .clip.just-edited { animation: pulseEdit 0.85s ease-out; }
 
     @keyframes pulseEdit {
-      0% { transform: scale(0.92); box-shadow: 0 0 0 0 rgba(0, 229, 255, 0.85); }
+      0% { transform: scale(0.94); box-shadow: 0 0 0 0 rgba(0, 229, 255, 0.85); }
       45% { transform: scale(1.03); box-shadow: 0 0 18px 4px rgba(0, 229, 255, 0.5); }
       100% { transform: scale(1); box-shadow: none; }
     }
@@ -389,7 +458,6 @@
       clip-path: polygon(0 0, 100% 0, 50% 100%);
     }
 
-    /* Footer ticker + render bar */
     footer {
       background: var(--surface);
       border-top: 1px solid var(--border);
@@ -430,8 +498,9 @@
     <header>
       <span class="brand">ANTIGEM</span>
       <select id="projectSelect" aria-label="Active project"></select>
-      <span id="wsPill" class="pill"><span class="dot"></span><span id="wsLabel">OFFLINE</span></span>
+      <span id="wsPill" class="pill"><span class="dot"></span><span id="wsLabel">OFF</span></span>
       <button id="renderBtn" class="render-btn" type="button">Render</button>
+      <button id="shareBtn" class="share-btn" type="button" title="Share final.mp4">Share</button>
     </header>
 
     <section class="stage">
@@ -439,7 +508,7 @@
         <video id="previewVideo" playsinline preload="metadata"></video>
         <div id="emptyStage" class="empty-stage">
           <strong>9:16 Live Preview</strong>
-          <span>Connect Termux engine to stream clips &amp; live agent edits</span>
+          <span>Drag clips to move, right edge to trim, beat-snap enabled</span>
         </div>
         <div class="stage-overlay">
           <div class="hud-top">
@@ -456,21 +525,23 @@
     </section>
 
     <section class="transport">
-      <button id="playBtn" type="button" aria-label="Play or pause">Play</button>
+      <button id="playBtn" type="button">Play</button>
+      <button id="undoBtn" type="button" title="Undo">↩</button>
+      <button id="redoBtn" type="button" title="Redo">↪</button>
+      <button id="delBtn" class="del-btn" type="button" disabled title="Delete selected">Del</button>
       <span id="timecode" class="timecode">00:00.00 / 00:00.00</span>
       <div class="zoom-wrap">
-        <label for="zoomSlider">Zoom</label>
-        <input id="zoomSlider" type="range" min="40" max="260" step="10" value="110">
+        <input id="zoomSlider" type="range" min="40" max="260" step="10" value="110" aria-label="Zoom timeline">
       </div>
     </section>
 
     <section class="timeline-shell">
       <div class="track-headers">
         <div class="ruler-spacer">TIME</div>
-        <div class="track-label" style="color:var(--cyan)">Video<small>Base 9:16</small></div>
-        <div class="track-label" style="color:var(--crimson)">VFX<small>Glow/LUT</small></div>
-        <div class="track-label" style="color:var(--purple)">Motion<small>RGBA HUD</small></div>
-        <div class="track-label" style="color:var(--green)">Audio<small>BGM/VO/SFX</small></div>
+        <div class="track-label" style="color:var(--cyan)">Video<small>Drag/Trim</small></div>
+        <div class="track-label" style="color:var(--crimson)">VFX<small>Live FX</small></div>
+        <div class="track-label" style="color:var(--purple)">Motion<small>RGBA/Sub</small></div>
+        <div class="track-label" style="color:var(--green)">Audio<small>Duck/SFX</small></div>
       </div>
       <div id="timelineScroller" class="scroller">
         <div id="lanes" class="lanes">
@@ -506,6 +577,8 @@
         ws: null,
         reconnectTimer: null,
         editedIds: new Set(),
+        selected: null, // { trackKey, id }
+        activeVideoClipId: null,
       };
 
       const el = {
@@ -513,6 +586,7 @@
         wsPill: document.getElementById('wsPill'),
         wsLabel: document.getElementById('wsLabel'),
         renderBtn: document.getElementById('renderBtn'),
+        shareBtn: document.getElementById('shareBtn'),
         phoneFrame: document.getElementById('phoneFrame'),
         video: document.getElementById('previewVideo'),
         emptyStage: document.getElementById('emptyStage'),
@@ -522,6 +596,9 @@
         clipBadge: document.getElementById('clipBadge'),
         mgOverlay: document.getElementById('mgOverlay'),
         playBtn: document.getElementById('playBtn'),
+        undoBtn: document.getElementById('undoBtn'),
+        redoBtn: document.getElementById('redoBtn'),
+        delBtn: document.getElementById('delBtn'),
         timecode: document.getElementById('timecode'),
         zoomSlider: document.getElementById('zoomSlider'),
         lanes: document.getElementById('lanes'),
@@ -537,9 +614,7 @@
         ticker: document.getElementById('ticker'),
       };
 
-      function logTicker(msg) {
-        el.ticker.textContent = msg;
-      }
+      function logTicker(msg) { el.ticker.textContent = msg; }
 
       function fmtTime(sec) {
         const s = Math.max(0, Number(sec) || 0);
@@ -549,30 +624,136 @@
       }
 
       function clipDuration(clip) {
-        if (!clip.speed_ramps || clip.speed_ramps.length === 0) {
-          return Math.max(0.1, (clip.out_sec ?? 0) - (clip.in_sec ?? 0));
-        }
         const raw = Math.max(0.1, (clip.out_sec ?? 0) - (clip.in_sec ?? 0));
+        if (!clip.speed_ramps || clip.speed_ramps.length === 0) return raw;
         const avg = clip.speed_ramps.reduce((a, k) => a + (k.speed || 1), 0) / clip.speed_ramps.length;
         return Math.max(0.1, raw / Math.max(0.1, avg));
       }
 
+      function snapToBeat(sec) {
+        const beats = state.timeline?.beat_markers || [];
+        for (const b of beats) {
+          if (Math.abs(b.time_sec - sec) <= 0.12) return b.time_sec;
+        }
+        return Math.max(0, Math.round(sec * 20) / 20);
+      }
+
       function totalDuration() {
-        const d = state.timeline?.duration_sec || 0;
-        return Math.max(d, 6);
+        return Math.max(state.timeline?.duration_sec || 0, 6);
       }
 
       function setWsStatus(live, label) {
         el.wsPill.classList.toggle('live', live);
-        el.wsLabel.textContent = label || (live ? 'LIVE' : 'OFFLINE');
+        el.wsLabel.textContent = label || (live ? 'LIVE' : 'OFF');
       }
 
-      function makeClipNode(cssClass, leftSec, durSec, title, subtitle, id) {
+      function persistTimeline(reason) {
+        if (!state.timeline) return;
+        logTicker(`Saving ${reason}...`);
+        fetch(`${state.httpBase}/api/projects/${encodeURIComponent(state.projectId)}/timeline`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(state.timeline),
+        })
+          .then((r) => {
+            if (!r.ok) throw new Error(`HTTP ${r.status}`);
+            return r.json();
+          })
+          .then(() => logTicker(`Saved: ${reason}`))
+          .catch((e) => logTicker(`Save failed: ${e.message}`));
+      }
+
+      function selectItem(trackKey, id) {
+        state.selected = { trackKey, id };
+        el.delBtn.disabled = false;
+        renderTimeline();
+      }
+
+      function deleteSelected() {
+        if (!state.selected || !state.timeline?.tracks) return;
+        const { trackKey, id } = state.selected;
+        const list = state.timeline.tracks[trackKey];
+        if (!Array.isArray(list)) return;
+        state.timeline.tracks[trackKey] = list.filter((x) => x.id !== id);
+        state.selected = null;
+        el.delBtn.disabled = true;
+        renderTimeline();
+        persistTimeline(`deleted ${id}`);
+      }
+
+      function bindDragAndTrim(node, trimHandle, trackKey, item, getDur, applyMove, applyResize) {
+        // Move drag
+        node.addEventListener('pointerdown', (ev) => {
+          if (ev.target === trimHandle) return;
+          ev.stopPropagation();
+          selectItem(trackKey, item.id);
+          const startX = ev.clientX;
+          const origStart = item.start_sec || 0;
+          let moved = false;
+          node.classList.add('dragging');
+          node.setPointerCapture(ev.pointerId);
+
+          const onMove = (e) => {
+            const dx = e.clientX - startX;
+            if (Math.abs(dx) > 4) moved = true;
+            const nextStart = snapToBeat(origStart + dx / state.pxPerSec);
+            applyMove(nextStart);
+            node.style.left = `${Math.round(item.start_sec * state.pxPerSec)}px`;
+          };
+          const onUp = () => {
+            node.classList.remove('dragging');
+            node.removeEventListener('pointermove', onMove);
+            node.removeEventListener('pointerup', onUp);
+            if (moved) {
+              renderTimeline();
+              persistTimeline(`moved ${item.id} → ${item.start_sec.toFixed(2)}s`);
+            } else {
+              seekTo(item.start_sec || 0);
+            }
+          };
+          node.addEventListener('pointermove', onMove);
+          node.addEventListener('pointerup', onUp);
+        });
+
+        // Right-edge trim resize
+        trimHandle.addEventListener('pointerdown', (ev) => {
+          ev.stopPropagation();
+          selectItem(trackKey, item.id);
+          const startX = ev.clientX;
+          const origDur = getDur();
+          let resized = false;
+          trimHandle.setPointerCapture(ev.pointerId);
+
+          const onMove = (e) => {
+            const dx = e.clientX - startX;
+            if (Math.abs(dx) > 3) resized = true;
+            const nextDur = Math.max(0.25, Math.round((origDur + dx / state.pxPerSec) * 20) / 20);
+            applyResize(nextDur);
+            node.style.width = `${Math.max(26, Math.round(nextDur * state.pxPerSec))}px`;
+          };
+          const onUp = () => {
+            trimHandle.removeEventListener('pointermove', onMove);
+            trimHandle.removeEventListener('pointerup', onUp);
+            if (resized) {
+              renderTimeline();
+              persistTimeline(`trimmed ${item.id}`);
+            }
+          };
+          trimHandle.addEventListener('pointermove', onMove);
+          trimHandle.addEventListener('pointerup', onUp);
+        });
+      }
+
+      function makeClipNode(cssClass, trackKey, item, leftSec, durSec, title, subtitle) {
         const node = document.createElement('div');
         node.className = `clip ${cssClass}`;
-        if (state.editedIds.has(id)) node.classList.add('just-edited');
+        if (state.editedIds.has(item.id)) node.classList.add('just-edited');
+        if (state.selected && state.selected.trackKey === trackKey && state.selected.id === item.id) {
+          node.classList.add('selected');
+        }
         node.style.left = `${Math.round(leftSec * state.pxPerSec)}px`;
         node.style.width = `${Math.max(26, Math.round(durSec * state.pxPerSec))}px`;
+
         const main = document.createElement('span');
         main.textContent = title;
         node.appendChild(main);
@@ -581,9 +762,34 @@
           sub.textContent = subtitle;
           node.appendChild(sub);
         }
-        node.addEventListener('click', () => {
-          seekTo(leftSec);
-        });
+
+        const handle = document.createElement('div');
+        handle.className = 'trim-handle';
+        node.appendChild(handle);
+
+        bindDragAndTrim(
+          node,
+          handle,
+          trackKey,
+          item,
+          () => durSec,
+          (newStart) => {
+            const d = durSec;
+            item.start_sec = newStart;
+            if (trackKey === 'vfx') item.end_sec = Math.round((newStart + d) * 1000) / 1000;
+          },
+          (newDur) => {
+            if (trackKey === 'video') {
+              item.out_sec = Math.round(((item.in_sec || 0) + newDur) * 1000) / 1000;
+            } else if (trackKey === 'vfx') {
+              item.end_sec = Math.round(((item.start_sec || 0) + newDur) * 1000) / 1000;
+            } else if (trackKey === 'motion_graphics') {
+              item.duration_sec = Math.round(newDur * 1000) / 1000;
+            } else if (trackKey === 'audio') {
+              item.out_sec = Math.round(((item.in_sec || 0) + newDur) * 1000) / 1000;
+            }
+          }
+        );
         return node;
       }
 
@@ -592,7 +798,6 @@
         const widthPx = Math.max(window.innerWidth, Math.ceil((dur + 1.5) * state.pxPerSec));
         el.lanes.style.width = `${widthPx}px`;
 
-        // Ruler ticks
         const ticks = [];
         const step = state.pxPerSec < 70 ? 2 : 1;
         for (let t = 0; t <= Math.ceil(dur + 1); t += step) {
@@ -615,52 +820,33 @@
           el.bpmBadge.style.display = 'none';
         }
 
-        // Track 1: Video
         el.laneVideo.replaceChildren(
           ...(tracks.video || []).map((c) => {
             const rampInfo = c.speed_ramps?.length ? `⚡${c.speed_ramps.length}kf` : '1.0x';
-            return makeClipNode('video', c.start_sec, clipDuration(c), c.label || c.id, rampInfo, c.id);
+            return makeClipNode('video', 'video', c, c.start_sec, clipDuration(c), c.label || c.id, rampInfo);
           })
         );
 
-        // Track 2: VFX
         el.laneVfx.replaceChildren(
           ...(tracks.vfx || []).map((v) =>
-            makeClipNode(
-              'vfx',
-              v.start_sec,
-              Math.max(0.1, v.end_sec - v.start_sec),
-              v.label || v.preset,
-              `${Math.round((v.intensity ?? 0.75) * 100)}%`,
-              v.id
-            )
+            makeClipNode('vfx', 'vfx', v, v.start_sec, Math.max(0.1, v.end_sec - v.start_sec), v.label || v.preset, `${Math.round((v.intensity ?? 0.75) * 100)}%`)
           )
         );
 
-        // Track 3: Motion Graphics
         el.laneMg.replaceChildren(
           ...(tracks.motion_graphics || []).map((m) =>
-            makeClipNode(
-              'mg',
-              m.start_sec,
-              m.duration_sec || 1.5,
-              m.text || m.type,
-              m.type,
-              m.id
-            )
+            makeClipNode('mg', 'motion_graphics', m, m.start_sec, m.duration_sec || 1.5, m.text || m.type, m.type)
           )
         );
 
-        // Track 4: Audio / SFX
         el.laneAudio.replaceChildren(
           ...(tracks.audio || []).map((a) => {
             const adur = a.out_sec ? Math.max(0.2, a.out_sec - (a.in_sec || 0)) : dur;
             const roleTag = a.ducking?.enabled ? `${a.role.toUpperCase()} • DUCK` : a.role.toUpperCase();
-            return makeClipNode('audio', a.start_sec, adur, a.label || a.role, roleTag, a.id);
+            return makeClipNode('audio', 'audio', a, a.start_sec, adur, a.label || a.role, roleTag);
           })
         );
 
-        // Beat markers
         const beatNodes = (tl?.beat_markers || []).map((b) => {
           const line = document.createElement('div');
           line.className = 'beat-line';
@@ -670,26 +856,32 @@
         });
         el.beatLayer.replaceChildren(...beatNodes);
 
-        updatePreviewSource();
+        updatePreviewSourceForTime(state.playheadSec);
         updatePlayheadUI();
       }
 
-      function updatePreviewSource() {
+      // Multi-clip pre-render sequence preview (uses final.mp4 when exported, else switches clips live!)
+      function updatePreviewSourceForTime(t) {
         const tl = state.timeline;
         if (!tl) return;
-        const exp = tl.last_export_path;
         let nextSrc = '';
-        if (exp) {
-          const name = exp.split('/').pop();
+        let nextClipId = '';
+        if (tl.last_export_path) {
+          const name = tl.last_export_path.split('/').pop();
           nextSrc = `${state.httpBase}/api/projects/${tl.project_id}/exports/${encodeURIComponent(name)}?t=${encodeURIComponent(tl.updated_at || '')}`;
+          nextClipId = '__EXPORT__';
         } else if (tl.tracks?.video?.length) {
-          const first = tl.tracks.video[0].source_path.split('/').pop();
-          nextSrc = `${state.httpBase}/api/projects/${tl.project_id}/media/${encodeURIComponent(first)}`;
+          const hit = tl.tracks.video.find((c) => t >= c.start_sec && t <= c.start_sec + clipDuration(c)) || tl.tracks.video[0];
+          const fname = hit.source_path.split('/').pop();
+          nextSrc = `${state.httpBase}/api/projects/${tl.project_id}/media/${encodeURIComponent(fname)}`;
+          nextClipId = hit.id;
         }
         if (nextSrc && el.video.dataset.src !== nextSrc) {
           el.video.dataset.src = nextSrc;
           el.video.src = nextSrc;
+          state.activeVideoClipId = nextClipId;
           el.emptyStage.style.display = 'none';
+          if (state.playing) el.video.play().catch(() => {});
         }
       }
 
@@ -702,16 +894,27 @@
         const tracks = state.timeline?.tracks;
         if (!tracks) return;
 
-        // Active VFX badge
+        if (!state.timeline.last_export_path) {
+          updatePreviewSourceForTime(t);
+        }
+
+        // Reset live CSS VFX filter classes
+        el.phoneFrame.classList.remove(
+          'fx-dark_moody_glow',
+          'fx-rgb_glitch',
+          'fx-radial_zoom_blur',
+          'fx-cinematic_lut'
+        );
+
         const activeVfx = (tracks.vfx || []).find((v) => t >= v.start_sec && t <= v.end_sec);
         if (activeVfx) {
           el.vfxBadge.style.display = 'inline-block';
           el.vfxBadge.textContent = activeVfx.preset.replaceAll('_', ' ');
+          el.phoneFrame.classList.add(`fx-${activeVfx.preset}`);
         } else {
           el.vfxBadge.style.display = 'none';
         }
 
-        // Active Motion Graphic live overlay
         const activeMg = (tracks.motion_graphics || []).find(
           (m) => t >= m.start_sec && t <= m.start_sec + m.duration_sec
         );
@@ -722,13 +925,11 @@
           el.mgOverlay.style.opacity = '0';
         }
 
-        // Active video clip label
         const activeClip = (tracks.video || []).find(
           (c) => t >= c.start_sec && t <= c.start_sec + clipDuration(c)
         );
         el.clipBadge.textContent = activeClip ? (activeClip.label || 'CLIP') : 'GAP';
 
-        // Beat flash ring
         const nearBeat = (state.timeline?.beat_markers || []).some(
           (b) => Math.abs(b.time_sec - t) < 0.06
         );
@@ -738,8 +939,17 @@
       function seekTo(sec) {
         const maxDur = Math.max(0.1, state.timeline?.duration_sec || 6);
         state.playheadSec = Math.max(0, Math.min(sec, maxDur));
+        updatePreviewSourceForTime(state.playheadSec);
         if (el.video.readyState >= 1) {
-          el.video.currentTime = Math.min(state.playheadSec, el.video.duration || state.playheadSec);
+          const localTime = state.timeline?.last_export_path
+            ? state.playheadSec
+            : (() => {
+                const hit = (state.timeline?.tracks?.video || []).find(
+                  (c) => state.playheadSec >= c.start_sec && state.playheadSec <= c.start_sec + clipDuration(c)
+                );
+                return hit ? (hit.in_sec || 0) + (state.playheadSec - hit.start_sec) : 0;
+              })();
+          el.video.currentTime = Math.min(localTime, el.video.duration || localTime);
         }
         updatePlayheadUI();
       }
@@ -817,7 +1027,7 @@
         if (state.ws) {
           try { state.ws.close(); } catch (_) {}
         }
-        setWsStatus(false, 'SYNC...');
+        setWsStatus(false, 'SYNC');
         let ws;
         try {
           ws = new WebSocket(state.wsUrl);
@@ -875,16 +1085,39 @@
         });
       }
 
-      // Controls
+      // Pointer drag scrubbing on ruler
+      el.ruler.addEventListener('pointerdown', (e) => {
+        el.ruler.setPointerCapture(e.pointerId);
+        const scrub = (ev) => {
+          const rect = el.ruler.getBoundingClientRect();
+          seekTo((ev.clientX - rect.left) / state.pxPerSec);
+        };
+        scrub(e);
+        const onUp = () => {
+          el.ruler.removeEventListener('pointermove', scrub);
+          el.ruler.removeEventListener('pointerup', onUp);
+        };
+        el.ruler.addEventListener('pointermove', scrub);
+        el.ruler.addEventListener('pointerup', onUp);
+      });
+
       el.playBtn.addEventListener('click', togglePlay);
+      el.delBtn.addEventListener('click', deleteSelected);
+      el.undoBtn.addEventListener('click', () => {
+        if (window.AndroidTimeline?.undoEdit) window.AndroidTimeline.undoEdit(state.projectId);
+        else fetch(`${state.httpBase}/api/projects/${encodeURIComponent(state.projectId)}/undo`, { method: 'POST' });
+      });
+      el.redoBtn.addEventListener('click', () => {
+        if (window.AndroidTimeline?.redoEdit) window.AndroidTimeline.redoEdit(state.projectId);
+        else fetch(`${state.httpBase}/api/projects/${encodeURIComponent(state.projectId)}/redo`, { method: 'POST' });
+      });
+      el.shareBtn.addEventListener('click', () => {
+        if (window.AndroidTimeline?.shareExport) window.AndroidTimeline.shareExport(state.projectId);
+        else logTicker('Share sheet available inside Android APK');
+      });
       el.zoomSlider.addEventListener('input', (e) => {
         state.pxPerSec = Number(e.target.value) || 110;
         renderTimeline();
-      });
-      el.ruler.addEventListener('click', (e) => {
-        const rect = el.ruler.getBoundingClientRect();
-        const x = e.clientX - rect.left;
-        seekTo(x / state.pxPerSec);
       });
       el.projectSelect.addEventListener('change', (e) => {
         subscribeProject(e.target.value);
@@ -894,9 +1127,7 @@
           window.AndroidTimeline.requestRender(state.projectId);
           logTicker(`Requested render for ${state.projectId}...`);
         } else {
-          fetch(`${state.httpBase}/api/projects/${encodeURIComponent(state.projectId)}/render`, {
-            method: 'POST',
-          })
+          fetch(`${state.httpBase}/api/projects/${encodeURIComponent(state.projectId)}/render`, { method: 'POST' })
             .then(() => logTicker(`Queued render for ${state.projectId}`))
             .catch((err) => logTicker(`Render request failed: ${err.message}`));
         }

@@ -150,12 +150,101 @@ def compute_diff(
     return diff
 
 
+def _history_dir(project_id: str, kind: str) -> Path:
+    d = get_project_dir(project_id) / "tmp" / f"history_{kind}"
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def _push_history(project_id: str, kind: str, doc: dict[str, Any], limit: int = 25) -> None:
+    d = _history_dir(project_id, kind)
+    existing = sorted(d.glob("*.json"))
+    idx = (int(existing[-1].stem) + 1) if existing else 1
+    (d / f"{idx:06d}.json").write_text(
+        json.dumps(doc, ensure_ascii=False), encoding="utf-8"
+    )
+    # Trim oldest snapshots beyond limit
+    all_snaps = sorted(d.glob("*.json"))
+    for old in all_snaps[:-limit]:
+        old.unlink(missing_ok=True)
+
+
+def _pop_history(project_id: str, kind: str) -> dict[str, Any] | None:
+    d = _history_dir(project_id, kind)
+    snaps = sorted(d.glob("*.json"))
+    if not snaps:
+        return None
+    latest = snaps[-1]
+    doc = json.loads(latest.read_text(encoding="utf-8"))
+    latest.unlink(missing_ok=True)
+    return doc
+
+
+def _clear_history(project_id: str, kind: str) -> None:
+    d = _history_dir(project_id, kind)
+    for f in d.glob("*.json"):
+        f.unlink(missing_ok=True)
+
+
+def undo_timeline(project_id: str) -> dict[str, Any]:
+    """Restore the previous timeline.json snapshot and push current onto redo stack."""
+    path = timeline_path(project_id)
+    with _LOCK:
+        if not path.is_file():
+            raise FileNotFoundError(f"Project {project_id!r} not found")
+        prev_doc = _pop_history(project_id, "undo")
+        if prev_doc is None:
+            return {"ok": False, "message": "Nothing to undo", "timeline": json.loads(path.read_text(encoding="utf-8"))}
+        cur_doc = json.loads(path.read_text(encoding="utf-8"))
+        _push_history(project_id, "redo", cur_doc)
+        tmp_path = path.with_suffix(".json.tmp")
+        tmp_path.write_text(json.dumps(prev_doc, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        os.replace(tmp_path, path)
+    emit_event(
+        {
+            "event": "timeline_update",
+            "project_id": project_id,
+            "action": "undo",
+            "diff": compute_diff(cur_doc, prev_doc),
+            "timeline": prev_doc,
+        }
+    )
+    return {"ok": True, "action": "undo", "timeline": prev_doc}
+
+
+def redo_timeline(project_id: str) -> dict[str, Any]:
+    """Re-apply the most recently undone timeline.json snapshot."""
+    path = timeline_path(project_id)
+    with _LOCK:
+        if not path.is_file():
+            raise FileNotFoundError(f"Project {project_id!r} not found")
+        next_doc = _pop_history(project_id, "redo")
+        if next_doc is None:
+            return {"ok": False, "message": "Nothing to redo", "timeline": json.loads(path.read_text(encoding="utf-8"))}
+        cur_doc = json.loads(path.read_text(encoding="utf-8"))
+        _push_history(project_id, "undo", cur_doc)
+        tmp_path = path.with_suffix(".json.tmp")
+        tmp_path.write_text(json.dumps(next_doc, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        os.replace(tmp_path, path)
+    emit_event(
+        {
+            "event": "timeline_update",
+            "project_id": project_id,
+            "action": "redo",
+            "diff": compute_diff(cur_doc, next_doc),
+            "timeline": next_doc,
+        }
+    )
+    return {"ok": True, "action": "redo", "timeline": next_doc}
+
+
 def save_timeline(
     project: TimelineProject,
     action: str = "update_timeline",
     broadcast: bool = True,
+    record_undo: bool = True,
 ) -> dict[str, Any]:
-    """Persist timeline.json atomically and broadcast a live diff event."""
+    """Persist timeline.json atomically, snapshot undo history, and broadcast a live diff event."""
     project.recompute_duration()
     ensure_project_dirs(project.project_id)
     path = timeline_path(project.project_id)
@@ -167,6 +256,10 @@ def save_timeline(
                 old_doc = json.loads(path.read_text(encoding="utf-8"))
             except Exception:
                 old_doc = None
+
+        if record_undo and old_doc is not None:
+            _push_history(project.project_id, "undo", old_doc)
+            _clear_history(project.project_id, "redo")
 
         new_doc = project.model_dump(mode="json")
         tmp_path = path.with_suffix(".json.tmp")

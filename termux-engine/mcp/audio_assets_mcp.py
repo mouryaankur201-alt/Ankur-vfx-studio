@@ -14,7 +14,7 @@ from fastmcp import FastMCP
 from scipy.signal import find_peaks
 
 from config import FONTS_DIR, LUTS_DIR, SFX_DIR, ensure_project_dirs
-from mcp.timeline_mcp import set_beat_markers_impl
+from mcp.timeline_mcp import add_motion_graphic_impl, set_beat_markers_impl
 from mcp.vfx_design_mcp import probe_media
 
 mcp = FastMCP("AntiGemAudioAssets")
@@ -296,6 +296,123 @@ def generate_voiceover(
         pitch=pitch,
         out=out,
         project_id=project_id,
+    )
+
+
+def _group_word_timings(
+    word_events: list[tuple[float, float, str]],
+    words_per_chunk: int = 3,
+) -> list[dict[str, Any]]:
+    chunks: list[dict[str, Any]] = []
+    chunk_size = max(1, min(6, int(words_per_chunk)))
+    for i in range(0, len(word_events), chunk_size):
+        grp = word_events[i : i + chunk_size]
+        start = grp[0][0]
+        end = max(start + 0.35, grp[-1][1])
+        chunks.append(
+            {
+                "text": " ".join(w for _, _, w in grp),
+                "start_sec": round(start, 3),
+                "duration_sec": round(end - start, 3),
+            }
+        )
+    return chunks
+
+
+def generate_word_captions_impl(
+    text: str,
+    project_id: str,
+    voice: str = "hi-IN-MadhurNeural",
+    start_offset_sec: float = 0.0,
+    words_per_chunk: int = 3,
+    position: str = "lower_third",
+    out_audio: str | None = None,
+) -> dict[str, Any]:
+    """Generate Hindi/Hinglish VO + word-by-word kinetic caption layers via edge-tts WordBoundary."""
+    import edge_tts
+
+    if not text.strip():
+        raise ValueError("Caption text cannot be empty")
+
+    proj_dir = ensure_project_dirs(project_id)
+    audio_dst = Path(out_audio) if out_audio else (proj_dir / "audio" / "vo_captioned.mp3")
+    audio_dst.parent.mkdir(parents=True, exist_ok=True)
+    events: list[tuple[float, float, str]] = []
+
+    async def _run_stream() -> None:
+        comm = edge_tts.Communicate(text=text, voice=voice, boundary="WordBoundary")
+        with audio_dst.open("wb") as fp:
+            async for chunk in comm.stream():
+                ctype = chunk.get("type")
+                if ctype == "audio":
+                    fp.write(chunk["data"])
+                elif ctype == "WordBoundary":
+                    # Edge-TTS offset/duration are in 100-nanosecond ticks.
+                    st = float(chunk.get("offset", 0)) / 10_000_000.0
+                    du = float(chunk.get("duration", 2_500_000)) / 10_000_000.0
+                    word = str(chunk.get("text", "")).strip()
+                    if word:
+                        events.append((start_offset_sec + st, start_offset_sec + st + max(0.12, du), word))
+
+    try:
+        asyncio.get_running_loop()
+        import concurrent.futures
+
+        with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+            pool.submit(lambda: asyncio.run(_run_stream())).result()
+    except RuntimeError:
+        asyncio.run(_run_stream())
+
+    dur = max(0.8, _duration_of(audio_dst))
+    if not events:
+        words = [w for w in text.split() if w.strip()]
+        step = dur / max(1, len(words))
+        events = [
+            (start_offset_sec + i * step, start_offset_sec + (i + 1) * step, w)
+            for i, w in enumerate(words)
+        ]
+
+    chunks = _group_word_timings(events, words_per_chunk=words_per_chunk)
+    created_ids: list[str] = []
+    for ch in chunks:
+        res = add_motion_graphic_impl(
+            project_id=project_id,
+            mg_type="kinetic_text",
+            text=ch["text"],
+            start_sec=ch["start_sec"],
+            duration_sec=ch["duration_sec"],
+            style="chromatic_pop",
+            position=position,
+        )
+        created_ids.append(res["motion_graphic"]["id"])
+
+    return {
+        "ok": True,
+        "audio_path": str(audio_dst),
+        "audio_duration_sec": round(dur, 3),
+        "caption_count": len(chunks),
+        "captions": chunks,
+        "layer_ids": created_ids,
+    }
+
+
+@mcp.tool()
+def generate_word_captions(
+    text: str,
+    project_id: str,
+    voice: str = "hi-IN-MadhurNeural",
+    start_offset_sec: float = 0.0,
+    words_per_chunk: int = 3,
+    position: str = "lower_third",
+) -> dict[str, Any]:
+    """Generate Hindi/Hinglish VO plus word-by-word kinetic caption layers on the timeline."""
+    return generate_word_captions_impl(
+        text=text,
+        project_id=project_id,
+        voice=voice,
+        start_offset_sec=start_offset_sec,
+        words_per_chunk=words_per_chunk,
+        position=position,
     )
 
 

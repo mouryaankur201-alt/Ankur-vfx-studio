@@ -155,6 +155,57 @@ def _emit_subagent(project_id: str, lane: str, status: str, message: str, ms: in
     )
 
 
+async def plan_swarm_with_llm(
+    goal: str,
+    duration_sec: float,
+    base_url: str | None,
+    api_key: str | None,
+    model_name: str | None,
+) -> dict[str, Any] | None:
+    """Optionally ask an OpenAI-compatible / OmniRoute model to generate a JSON edit plan."""
+    if not base_url or not api_key or not model_name:
+        return None
+    import json
+    import httpx
+
+    endpoint = base_url.rstrip("/")
+    if not endpoint.endswith("/chat/completions"):
+        endpoint = f"{endpoint}/chat/completions"
+
+    system = (
+        "You are a lead video editor planner. Return ONLY a strict JSON object with keys: "
+        "headline_text (max 22 chars), vfx_preset (one of: dark_moody_glow, rgb_glitch, radial_zoom_blur, cinematic_lut), "
+        "vfx_intensity (0.3-1.0), lut_name (teal_orange_moody.cube | cyber_neon_contrast.cube | film_matte_noir.cube), "
+        "speed_ramp_peak (1.2-2.5), hud_label (max 18 chars)."
+    )
+    payload = {
+        "model": model_name,
+        "temperature": 0.3,
+        "messages": [
+            {"role": "system", "content": system},
+            {"role": "user", "content": f"Video duration: {duration_sec:.2f}s. Goal: {goal}"},
+        ],
+    }
+    try:
+        async with httpx.AsyncClient(timeout=20.0) as client:
+            resp = await client.post(
+                endpoint,
+                headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
+                json=payload,
+            )
+            if resp.status_code >= 400:
+                return None
+            content = resp.json()["choices"][0]["message"]["content"]
+            # Strip optional markdown code fence
+            raw = content.strip()
+            if raw.startswith("```"):
+                raw = raw.split("\n", 1)[-1].rsplit("```", 1)[0].strip()
+            parsed = json.loads(raw)
+            return parsed if isinstance(parsed, dict) else None
+    except Exception:
+        return None
+
+
 async def run_parallel_swarm(
     project_id: str,
     goal: str,
@@ -162,13 +213,37 @@ async def run_parallel_swarm(
     vfx_preset: str = "dark_moody_glow",
     voiceover_text: str = "",
     auto_generate_assets: bool = True,
+    base_url: str | None = None,
+    api_key: str | None = None,
+    model_name: str | None = None,
 ) -> dict[str, Any]:
-    """Execute 4 specialized editing subagents concurrently for maximum speed."""
+    """Execute Lead LLM Planner (optional) + 4 specialized editing subagents concurrently."""
     if auto_generate_assets:
         await asyncio.to_thread(generate_starter_pack, False)
 
     project = load_timeline(project_id)
     dur = max(3.0, project.duration_sec or 6.0)
+
+    plan = await plan_swarm_with_llm(goal, dur, base_url, api_key, model_name)
+    if plan:
+        headline_text = str(plan.get("headline_text") or headline_text)[:24]
+        if plan.get("vfx_preset") in ("dark_moody_glow", "rgb_glitch", "radial_zoom_blur", "cinematic_lut"):
+            vfx_preset = str(plan["vfx_preset"])
+        emit_event(
+            {
+                "event": "agent_log",
+                "project_id": project_id,
+                "phase": "think",
+                "tool": "swarm.planner",
+                "message": f"LLM planned: {vfx_preset} | '{headline_text}'",
+            }
+        )
+    hud_label = str(plan.get("hud_label") if plan else "PRO VFX EDIT")[:20]
+    lut_name = str(plan.get("lut_name") if plan else "teal_orange_moody.cube")
+    vfx_intensity = float(plan.get("vfx_intensity", 0.82)) if plan else 0.82
+    speed_peak = float(plan.get("speed_ramp_peak", 1.65)) if plan else 1.65
+    vfx_intensity = max(0.3, min(1.0, vfx_intensity))
+    speed_peak = max(1.15, min(2.8, speed_peak))
 
     async def lane_cut_pacing() -> dict[str, Any]:
         t0 = time.monotonic()
@@ -198,7 +273,7 @@ async def run_parallel_swarm(
                                 first_clip.id,
                                 [
                                     {"time_sec": 0.0, "speed": 1.0, "easing": "ease_in_out"},
-                                    {"time_sec": round(first_clip.raw_duration_sec * 0.5, 2), "speed": 1.65, "easing": "ease_in"},
+                                    {"time_sec": round(first_clip.raw_duration_sec * 0.5, 2), "speed": speed_peak, "easing": "ease_in"},
                                     {"time_sec": round(first_clip.raw_duration_sec * 0.85, 2), "speed": 0.65, "easing": "ease_out"},
                                 ],
                             )
@@ -219,12 +294,13 @@ async def run_parallel_swarm(
         _emit_subagent(project_id, "vfx_color", "running", f"Stacking {vfx_preset} + LUT...")
         try:
             preset_choice = vfx_preset
-            if "glitch" in goal.lower():
-                preset_choice = "rgb_glitch"
-            elif "zoom" in goal.lower():
-                preset_choice = "radial_zoom_blur"
-            elif "glow" in goal.lower() or "moody" in goal.lower():
-                preset_choice = "dark_moody_glow"
+            if not plan:
+                if "glitch" in goal.lower():
+                    preset_choice = "rgb_glitch"
+                elif "zoom" in goal.lower():
+                    preset_choice = "radial_zoom_blur"
+                elif "glow" in goal.lower() or "moody" in goal.lower():
+                    preset_choice = "dark_moody_glow"
 
             def _apply_vfx() -> None:
                 with timeline_lock():
@@ -233,12 +309,14 @@ async def run_parallel_swarm(
                         preset_choice,
                         0.25,
                         round(min(dur, 4.5), 2),
-                        0.82,
+                        vfx_intensity,
                         None,
                         None,
                         f"Swarm {preset_choice.replace('_', ' ').title()}",
                     )
-                    lut_file = LUTS_DIR / "teal_orange_moody.cube"
+                    lut_file = LUTS_DIR / lut_name
+                    if not lut_file.is_file():
+                        lut_file = LUTS_DIR / "teal_orange_moody.cube"
                     if lut_file.is_file():
                         timeline_mcp.add_vfx_layer_impl(
                             project_id,
@@ -248,12 +326,12 @@ async def run_parallel_swarm(
                             0.7,
                             None,
                             str(lut_file),
-                            "Teal Orange Grade",
+                            lut_file.stem.replace("_", " ").title(),
                         )
 
             await asyncio.to_thread(_apply_vfx)
             ms = int((time.monotonic() - t0) * 1000)
-            msg = f"Applied {preset_choice} + Teal Orange LUT"
+            msg = f"Applied {preset_choice} + {lut_name}"
             _emit_subagent(project_id, "vfx_color", "done", msg, ms)
             return {"lane": "vfx_color", "ok": True, "message": msg, "elapsed_ms": ms}
         except Exception as exc:
@@ -279,7 +357,7 @@ async def run_parallel_swarm(
                     timeline_mcp.add_motion_graphic_impl(
                         project_id,
                         "hud_badge",
-                        "PRO VFX EDIT",
+                        hud_label,
                         0.15,
                         min(3.0, max(1.2, dur * 0.5)),
                         "neon_hud",

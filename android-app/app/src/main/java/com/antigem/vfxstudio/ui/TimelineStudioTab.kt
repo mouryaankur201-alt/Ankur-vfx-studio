@@ -61,6 +61,21 @@ fun TimelineStudioTab(viewModel: StudioViewModel) {
                         fun onProjectSelected(projectId: String) {
                             viewModel.setActiveProject(projectId)
                         }
+
+                        @JavascriptInterface
+                        fun shareExport(projectId: String) {
+                            viewModel.shareProjectExport(projectId)
+                        }
+
+                        @JavascriptInterface
+                        fun undoEdit(projectId: String) {
+                            viewModel.undoTimeline(projectId)
+                        }
+
+                        @JavascriptInterface
+                        fun redoEdit(projectId: String) {
+                            viewModel.redoTimeline(projectId)
+                        }
                     },
                     "AndroidTimeline"
                 )

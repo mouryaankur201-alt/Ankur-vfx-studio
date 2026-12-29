@@ -1255,31 +1255,46 @@ def render_final_mp4_impl(project_id: str, out_filename: str = "final.mp4") -> d
             )
             current_video = composited
 
-    # Track 3: Transparent Motion Graphics Overlays
+    # Track 3: Transparent Motion Graphics Overlays (pre-rendered in parallel!)
     if project.tracks.motion_graphics:
         _progress(
             "motion_graphics",
             60,
-            f"Rendering {len(project.tracks.motion_graphics)} motion graphic(s)...",
+            f"Rendering {len(project.tracks.motion_graphics)} motion graphic(s) in parallel...",
         )
+        import concurrent.futures
+
+        to_render: list[tuple[Any, Path]] = []
+        for mg in project.tracks.motion_graphics:
+            mg_path = Path(mg.asset_path) if mg.asset_path else (mg_dir / f"{mg.id}_{mg.type.value}.mov")
+            if not mg_path.is_file():
+                to_render.append((mg, mg_path))
+
+        if to_render:
+            def _render_one(pair: tuple[Any, Path]) -> tuple[Any, str]:
+                m, out_p = pair
+                render_motion_graphic_impl(
+                    mg_type=m.type.value,
+                    text=m.text,
+                    style=m.style,
+                    duration=m.duration_sec,
+                    fps=fps,
+                    out=str(out_p),
+                    position=m.position,
+                    width=w,
+                    height=h,
+                )
+                return m, str(out_p)
+
+            with concurrent.futures.ThreadPoolExecutor(max_workers=min(4, len(to_render))) as pool:
+                for m, rendered_str in pool.map(_render_one, to_render):
+                    m.asset_path = rendered_str
+
         mg_inputs: list[str] = ["-i", str(current_video)]
         mg_filters: list[str] = []
         last_label = "[0:v]"
         for idx, mg in enumerate(project.tracks.motion_graphics):
             mg_path = Path(mg.asset_path) if mg.asset_path else (mg_dir / f"{mg.id}_{mg.type.value}.mov")
-            if not mg_path.is_file():
-                render_motion_graphic_impl(
-                    mg_type=mg.type.value,
-                    text=mg.text,
-                    style=mg.style,
-                    duration=mg.duration_sec,
-                    fps=fps,
-                    out=str(mg_path),
-                    position=mg.position,
-                    width=w,
-                    height=h,
-                )
-                mg.asset_path = str(mg_path)
             mg_inputs.extend(["-itsoffset", f"{mg.start_sec:.4f}", "-i", str(mg_path)])
             out_label = f"[mg{idx}]"
             mg_filters.append(

@@ -235,7 +235,7 @@ def main() -> int:
 
         print("[6/6] Verifying orchestrator MCP tool catalog...")
         catalog = asyncio.run(orchestrator.api_list_mcp_tools())
-        assert catalog["count"] == 17, f"Expected 17 MCP tools, got {catalog['count']}"
+        assert catalog["count"] == 18, f"Expected 18 MCP tools, got {catalog['count']}"
 
         summary = {
             "status": "PASS",

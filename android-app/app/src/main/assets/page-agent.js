@@ -167,6 +167,31 @@
     });
   }
 
+  function pollForMedia(timeoutMs = 90000) {
+    aborted = false;
+    const deadline = Date.now() + Number(timeoutMs || 90000);
+    const timer = setInterval(() => {
+      if (aborted || Date.now() > deadline) {
+        clearInterval(timer);
+        if (window.AntiGemNative && window.AntiGemNative.onAsyncResult) {
+          window.AntiGemNative.onAsyncResult(
+            JSON.stringify({ ok: false, error: aborted ? 'Stopped' : 'Media poll timed out' })
+          );
+        }
+        return;
+      }
+      const probe = JSON.parse(findLatestMediaUrl());
+      if (probe.ok && probe.url) {
+        clearInterval(timer);
+        log('info', `Auto-detected rendered media: ${probe.url}`);
+        if (window.AntiGemNative && window.AntiGemNative.onAsyncResult) {
+          window.AntiGemNative.onAsyncResult(JSON.stringify(probe));
+        }
+      }
+    }, 2500);
+    return JSON.stringify({ ok: true, status: 'polling_started', timeout_ms: timeoutMs });
+  }
+
   function stop() {
     aborted = true;
     log('error', 'page-agent.js halted by Emergency Stop.');
@@ -188,12 +213,13 @@
   }
 
   window.__ANTIGEM_AGENT__ = {
-    version: '1.0.0',
+    version: '1.1.0',
     flowGenerateVideo,
     vidsGenerateScene,
     findLatestMediaUrl,
+    pollForMedia,
     stop,
   };
 
-  log('info', 'AntiGem page-agent.js v1.0.0 ready');
+  log('info', 'AntiGem page-agent.js v1.1.0 ready');
 })();

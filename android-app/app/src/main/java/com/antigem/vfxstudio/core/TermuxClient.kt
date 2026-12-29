@@ -331,7 +331,8 @@ class TermuxClient {
         goal: String,
         headlineText: String = "ANTIGEM VFX",
         vfxPreset: String = "dark_moody_glow",
-        voiceoverText: String = ""
+        voiceoverText: String = "",
+        plannerSettings: ModelSettings? = null
     ): JSONObject = withContext(Dispatchers.IO) {
         val payload = JSONObject().apply {
             put("project_id", projectId)
@@ -340,6 +341,11 @@ class TermuxClient {
             put("vfx_preset", vfxPreset)
             put("voiceover_text", voiceoverText)
             put("auto_generate_assets", true)
+            if (plannerSettings != null && plannerSettings.apiKey.isNotBlank()) {
+                put("base_url", plannerSettings.baseUrl)
+                put("api_key", plannerSettings.apiKey)
+                put("model_name", plannerSettings.modelName)
+            }
         }
         val req = Request.Builder()
             .url("${baseUrl.trimEnd('/')}/api/agents/swarm")
@@ -351,6 +357,45 @@ class TermuxClient {
                 throw IllegalStateException("Parallel swarm failed (${resp.code}): $body")
             }
             JSONObject(body)
+        }
+    }
+
+    suspend fun undoTimeline(baseUrl: String, projectId: String): JSONObject =
+        withContext(Dispatchers.IO) {
+            val req = Request.Builder()
+                .url("${baseUrl.trimEnd('/')}/api/projects/$projectId/undo")
+                .post("{}".toRequestBody(jsonMedia))
+                .build()
+            client.newCall(req).execute().use { resp ->
+                JSONObject(resp.body?.string().orEmpty().ifBlank { "{}" })
+            }
+        }
+
+    suspend fun redoTimeline(baseUrl: String, projectId: String): JSONObject =
+        withContext(Dispatchers.IO) {
+            val req = Request.Builder()
+                .url("${baseUrl.trimEnd('/')}/api/projects/$projectId/redo")
+                .post("{}".toRequestBody(jsonMedia))
+                .build()
+            client.newCall(req).execute().use { resp ->
+                JSONObject(resp.body?.string().orEmpty().ifBlank { "{}" })
+            }
+        }
+
+    suspend fun downloadExportBytes(
+        baseUrl: String,
+        projectId: String,
+        filename: String = "final.mp4"
+    ): ByteArray = withContext(Dispatchers.IO) {
+        val req = Request.Builder()
+            .url("${baseUrl.trimEnd('/')}/api/projects/$projectId/exports/$filename")
+            .get()
+            .build()
+        client.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) {
+                throw IllegalStateException("Export '$filename' not ready yet (HTTP ${resp.code}). Render first!")
+            }
+            resp.body?.bytes() ?: throw IllegalStateException("Empty export file")
         }
     }
 }

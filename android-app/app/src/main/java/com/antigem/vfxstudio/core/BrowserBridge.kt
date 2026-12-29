@@ -49,6 +49,22 @@ class BrowserBridge(private val context: Context) {
     private val _logs = MutableStateFlow<List<BrowserLogEntry>>(emptyList())
     val logs: StateFlow<List<BrowserLogEntry>> = _logs.asStateFlow()
 
+    @Volatile
+    private var stagedUploadFile: File? = null
+
+    fun stageUploadFile(path: String?) {
+        stagedUploadFile = path?.takeIf { it.isNotBlank() }?.let { File(it) }?.takeIf { it.isFile }
+        if (stagedUploadFile != null) {
+            appendLog("Staged keyframe for upload: ${stagedUploadFile!!.name}", "info")
+        }
+    }
+
+    fun consumeStagedUploadUri(): android.net.Uri? {
+        val f = stagedUploadFile ?: return null
+        stagedUploadFile = null
+        return if (f.isFile) android.net.Uri.fromFile(f) else null
+    }
+
     private val emergencyStopped = AtomicBoolean(false)
     private var approvalDeferred: CompletableDeferred<Boolean>? = null
     private var pendingJsResult: CompletableDeferred<JSONObject>? = null
@@ -245,8 +261,10 @@ class BrowserBridge(private val context: Context) {
         return when (toolName) {
             "flow_generate_video" -> {
                 val prompt = JSONObject.quote(args.optString("prompt"))
-                val startFrame = JSONObject.quote(args.optString("start_frame_path"))
+                val startFrameRaw = args.optString("start_frame_path")
+                val startFrame = JSONObject.quote(startFrameRaw)
                 val endFrame = JSONObject.quote(args.optString("end_frame_path"))
+                stageUploadFile(startFrameRaw)
                 appendLog("Browser MCP: flow_generate_video($prompt)", "info")
                 invokePageAgent(
                     "window.__ANTIGEM_AGENT__ ? window.__ANTIGEM_AGENT__.flowGenerateVideo($prompt, $startFrame, $endFrame) : JSON.stringify({ok:false,error:'page-agent not loaded'})"

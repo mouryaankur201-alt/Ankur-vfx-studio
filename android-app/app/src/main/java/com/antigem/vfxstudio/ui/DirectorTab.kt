@@ -225,6 +225,9 @@ fun DirectorTab(viewModel: StudioViewModel) {
             QuickChip("Glow + Kinetic") {
                 input = "Add dark_moody_glow VFX (0.5s-4s) and chromatic kinetic_text 'DROP NOW' at 1.0s on project ${settings.activeProjectId}"
             }
+            QuickChip("Auto Captions") {
+                input = "Use audio__generate_word_captions to add Hinglish word-by-word kinetic captions for project ${settings.activeProjectId}: Bhai yeh VFX edit next level hai!"
+            }
             QuickChip("Render MP4") {
                 viewModel.triggerFinalRender()
             }

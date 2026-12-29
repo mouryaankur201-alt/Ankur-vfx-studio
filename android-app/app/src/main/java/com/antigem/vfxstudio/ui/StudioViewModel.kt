@@ -5,9 +5,13 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import android.content.Intent
+import androidx.core.content.FileProvider
 import com.antigem.vfxstudio.core.AgentLoop
 import com.antigem.vfxstudio.core.BrowserBridge
+import com.antigem.vfxstudio.core.ExternalMcpClient
 import com.antigem.vfxstudio.core.StudioEngineBus
+import java.io.File
 import com.antigem.vfxstudio.core.StudioForegroundService
 import com.antigem.vfxstudio.core.TermuxBridge
 import com.antigem.vfxstudio.core.TermuxClient
@@ -44,7 +48,8 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     private val settingsStore = SettingsStore(application)
     val termuxClient = TermuxClient()
     val browserBridge = BrowserBridge(application)
-    private val agentLoop = AgentLoop(termuxClient, browserBridge)
+    val externalMcpClient = ExternalMcpClient()
+    private val agentLoop = AgentLoop(termuxClient, browserBridge, externalMcpClient)
 
     val settings: StateFlow<ModelSettings> = settingsStore.settingsFlow.stateIn(
         scope = viewModelScope,
@@ -91,6 +96,9 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
     private val _termuxTools = MutableStateFlow<List<McpToolSpec>>(emptyList())
     val termuxTools: StateFlow<List<McpToolSpec>> = _termuxTools.asStateFlow()
+
+    private val _externalTools = MutableStateFlow<List<McpToolSpec>>(emptyList())
+    val externalTools: StateFlow<List<McpToolSpec>> = _externalTools.asStateFlow()
 
     private val _projects = MutableStateFlow<List<ProjectSummary>>(emptyList())
     val projects: StateFlow<List<ProjectSummary>> = _projects.asStateFlow()
@@ -326,7 +334,8 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                     baseUrl = settings.value.termuxBaseUrl,
                     projectId = pid,
                     goal = goal,
-                    headlineText = headlineText
+                    headlineText = headlineText,
+                    plannerSettings = settings.value
                 )
                 val lanesArr = res.optJSONArray("lanes")
                 val updated = defaultSubagentLanes().toMutableList()
@@ -383,11 +392,30 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun allAvailableTools(): List<McpToolSpec> =
-        _termuxTools.value + browserBridge.getBrowserToolSpecs()
+        _termuxTools.value + browserBridge.getBrowserToolSpecs() + _externalTools.value
 
     fun activeToolsForAgent(): List<McpToolSpec> {
         val enabled = settings.value.enabledMcpServers
-        return allAvailableTools().filter { enabled.contains(it.server) }
+        val extEnabled = settings.value.externalMcpServers
+            .filter { it.enabled }
+            .map { "ext_${it.id}" }
+            .toSet()
+        return allAvailableTools().filter { enabled.contains(it.server) || extEnabled.contains(it.server) }
+    }
+
+    fun syncExternalMcpTools() {
+        viewModelScope.launch {
+            val discovered = mutableListOf<McpToolSpec>()
+            for (srv in settings.value.externalMcpServers.filter { it.enabled }) {
+                runCatching { externalMcpClient.listTools(srv) }
+                    .onSuccess { discovered.addAll(it) }
+                    .onFailure { _statusToast.value = "MCP '${srv.name}': ${it.message}" }
+            }
+            _externalTools.value = discovered
+            if (discovered.isNotEmpty()) {
+                _statusToast.value = "Synced ${discovered.size} external MCP tool(s)!"
+            }
+        }
     }
 
     private suspend fun syncEngineCatalog(baseUrl: String) {
@@ -399,6 +427,64 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
             .onSuccess { _cliAgents.value = it }
         runCatching { termuxClient.getAssetCounts(baseUrl) }
             .onSuccess { _assetCounts.value = it }
+        if (settings.value.externalMcpServers.any { it.enabled }) {
+            syncExternalMcpTools()
+        }
+    }
+
+    fun installCliAgent(agentId: String) {
+        val script = TermuxBridge.cliInstallScript(agentId)
+        val res = TermuxBridge.runInTermux(
+            context = appContext,
+            script = script,
+            background = false,
+            label = "Install $agentId"
+        )
+        res.onSuccess { _statusToast.value = it }
+            .onFailure { _statusToast.value = it.message }
+    }
+
+    fun undoTimeline(projectId: String = settings.value.activeProjectId) {
+        viewModelScope.launch {
+            runCatching { termuxClient.undoTimeline(settings.value.termuxBaseUrl, projectId) }
+                .onSuccess { _statusToast.value = if (it.optBoolean("ok")) "Undid last edit" else "Nothing to undo" }
+                .onFailure { _statusToast.value = "Undo error: ${it.message}" }
+        }
+    }
+
+    fun redoTimeline(projectId: String = settings.value.activeProjectId) {
+        viewModelScope.launch {
+            runCatching { termuxClient.redoTimeline(settings.value.termuxBaseUrl, projectId) }
+                .onSuccess { _statusToast.value = if (it.optBoolean("ok")) "Redid edit" else "Nothing to redo" }
+                .onFailure { _statusToast.value = "Redo error: ${it.message}" }
+        }
+    }
+
+    fun shareProjectExport(projectId: String = settings.value.activeProjectId) {
+        viewModelScope.launch {
+            runCatching {
+                val bytes = termuxClient.downloadExportBytes(settings.value.termuxBaseUrl, projectId, "final.mp4")
+                val cacheDir = File(appContext.cacheDir, "exports").apply { mkdirs() }
+                val outFile = File(cacheDir, "${projectId}_final.mp4")
+                withContext(Dispatchers.IO) { outFile.writeBytes(bytes) }
+                val uri = FileProvider.getUriForFile(
+                    appContext,
+                    "${appContext.packageName}.fileprovider",
+                    outFile
+                )
+                val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                    type = "video/mp4"
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                val chooser = Intent.createChooser(shareIntent, "Share AntiGem Export").apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                appContext.startActivity(chooser)
+            }.onFailure {
+                _statusToast.value = "Share failed: ${it.message}"
+            }
+        }
     }
 
     fun refreshTermuxStatus(overrideUrl: String? = null) {
@@ -496,6 +582,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                             settings = settings.value,
                             userMessage = trimmed,
                             tools = activeToolsForAgent(),
+                            externalServers = settings.value.externalMcpServers,
                             onStep = { role, content, toolName ->
                                 appendMessage(role, content, toolName)
                             }
@@ -519,11 +606,12 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun clearChat() {
+        agentLoop.clearHistory()
         _messages.value = listOf(
             ChatMessage(
                 id = UUID.randomUUID().toString(),
                 role = MessageRole.ASSISTANT,
-                content = "Chat cleared. Ready for the next VFX sequence."
+                content = "Chat & memory cleared. Ready for the next VFX sequence."
             )
         )
         _subagentLanes.value = defaultSubagentLanes()

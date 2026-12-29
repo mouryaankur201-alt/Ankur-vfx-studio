@@ -298,13 +298,37 @@ fun McpTermuxTab(viewModel: StudioViewModel) {
                                 )
                                 Spacer(Modifier.width(8.dp))
                                 Text(a.label, color = StudioColors.TextPrimary, fontSize = 12.sp, modifier = Modifier.weight(1f))
-                                Text(
-                                    text = if (a.installed) "READY" else "NOT INSTALLED",
-                                    color = if (a.installed) StudioColors.Green else StudioColors.TextSecondary,
-                                    fontSize = 10.sp,
-                                    fontFamily = FontFamily.Monospace
-                                )
+                                if (a.installed) {
+                                    Text(
+                                        text = "READY",
+                                        color = StudioColors.Green,
+                                        fontSize = 10.sp,
+                                        fontFamily = FontFamily.Monospace
+                                    )
+                                } else {
+                                    Surface(
+                                        onClick = { viewModel.installCliAgent(a.id) },
+                                        color = StudioColors.SurfaceElevated,
+                                        shape = RoundedCornerShape(8.dp),
+                                        border = BorderStroke(1.dp, StudioColors.Cyan)
+                                    ) {
+                                        Text(
+                                            text = "Install",
+                                            color = StudioColors.Cyan,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                        )
+                                    }
+                                }
                             }
+                        }
+                        OutlinedButton(
+                            onClick = { viewModel.installCliAgent("omniroute") },
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Install & Launch OmniRoute in Termux", fontSize = 10.sp, color = StudioColors.Amber)
                         }
                     }
                 }
@@ -328,6 +352,21 @@ fun McpTermuxTab(viewModel: StudioViewModel) {
                             fontSize = 13.sp,
                             modifier = Modifier.weight(1f)
                         )
+                        Surface(
+                            onClick = { viewModel.syncExternalMcpTools() },
+                            color = StudioColors.SurfaceElevated,
+                            shape = RoundedCornerShape(8.dp),
+                            border = BorderStroke(1.dp, StudioColors.Green)
+                        ) {
+                            Text(
+                                "Sync",
+                                color = StudioColors.Green,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            )
+                        }
+                        Spacer(Modifier.width(6.dp))
                         Surface(
                             onClick = { showAddMcpDialog = true },
                             color = StudioColors.CyanDim,
@@ -558,6 +597,23 @@ fun McpTermuxTab(viewModel: StudioViewModel) {
                         color = StudioColors.TextSecondary,
                         fontSize = 11.sp
                     )
+                    if (!proj.lastExportPath.isNullOrBlank()) {
+                        Spacer(Modifier.height(6.dp))
+                        Surface(
+                            onClick = { viewModel.shareProjectExport(proj.projectId) },
+                            color = StudioColors.Green.copy(alpha = 0.16f),
+                            shape = RoundedCornerShape(8.dp),
+                            border = BorderStroke(1.dp, StudioColors.Green)
+                        ) {
+                            Text(
+                                "Share final.mp4",
+                                color = StudioColors.Green,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
                 }
             }
         }

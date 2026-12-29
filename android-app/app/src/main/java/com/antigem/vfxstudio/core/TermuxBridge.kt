@@ -58,6 +58,7 @@ object TermuxBridge {
 
     val ONE_TAP_START_SCRIPT: String = """
         mkdir -p /sdcard/AntiGemStudio
+        if command -v termux-wake-lock >/dev/null 2>&1; then termux-wake-lock || true; fi
         DIR="${'$'}HOME/Ankur-vfx-studio/termux-engine"
         if [ ! -f "${'$'}DIR/orchestrator.py" ]; then
           DIR="${'$'}HOME/antigem-vfx-studio/termux-engine"
@@ -69,13 +70,21 @@ object TermuxBridge {
         cd "${'$'}DIR"
         pkill -f "orchestrator.py" >/dev/null 2>&1 || true
         nohup python3 orchestrator.py >> /sdcard/AntiGemStudio/engine.log 2>&1 &
-        echo "=== [AntiGem VFX Studio] Started orchestrator.py (PID ${'$'}!) ===" >> /sdcard/AntiGemStudio/engine.log
+        echo "=== [AntiGem VFX Studio] Started orchestrator.py (PID ${'$'}!, wake-lock active) ===" >> /sdcard/AntiGemStudio/engine.log
     """.trimIndent()
 
     val ONE_TAP_STOP_SCRIPT: String = """
         pkill -f "orchestrator.py" >/dev/null 2>&1 || true
+        if command -v termux-wake-unlock >/dev/null 2>&1; then termux-wake-unlock || true; fi
         echo "=== [AntiGem VFX Studio] Engine stopped ===" >> /sdcard/AntiGemStudio/engine.log
     """.trimIndent()
+
+    fun cliInstallScript(agentId: String): String = when (agentId) {
+        "claude_code" -> "pkg install -y nodejs-lts && npm install -g @anthropic-ai/claude-code"
+        "opencode" -> "pkg install -y nodejs-lts && npm install -g opencode-ai"
+        "omniroute" -> "pkg install -y nodejs-lts && npm install -g omniroute && omniroute"
+        else -> "echo 'Install Antigravity CLI per docs inside Termux'"
+    }
 
     fun inspectEnvironment(context: Context): TermuxEnvironmentStatus {
         val termuxInstalled = isTermuxInstalled(context)

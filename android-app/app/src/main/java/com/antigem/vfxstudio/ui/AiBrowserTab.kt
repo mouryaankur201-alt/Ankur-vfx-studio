@@ -193,7 +193,20 @@ fun AiBrowserTab(viewModel: StudioViewModel) {
                     }
 
                     addJavascriptInterface(viewModel.browserBridge.jsInterface, "AntiGemNative")
-                    webChromeClient = WebChromeClient()
+                    webChromeClient = object : WebChromeClient() {
+                        override fun onShowFileChooser(
+                            view: WebView?,
+                            filePathCallback: android.webkit.ValueCallback<Array<android.net.Uri>>?,
+                            fileChooserParams: FileChooserParams?
+                        ): Boolean {
+                            val staged = viewModel.browserBridge.consumeStagedUploadUri()
+                            if (staged != null && filePathCallback != null) {
+                                filePathCallback.onReceiveValue(arrayOf(staged))
+                                return true
+                            }
+                            return super.onShowFileChooser(view, filePathCallback, fileChooserParams)
+                        }
+                    }
                     webViewClient = object : WebViewClient() {
                         override fun onPageFinished(view: WebView?, url: String?) {
                             super.onPageFinished(view, url)

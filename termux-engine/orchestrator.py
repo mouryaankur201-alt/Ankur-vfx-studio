@@ -44,8 +44,10 @@ from timeline_store import (
     emit_event,
     list_projects,
     load_timeline,
+    redo_timeline,
     register_broadcast_hook,
     save_timeline,
+    undo_timeline,
     unregister_broadcast_hook,
 )
 
@@ -83,6 +85,7 @@ MCP_SERVERS: dict[str, dict[str, Any]] = {
             "extract_keyframes": audio_assets_mcp.extract_keyframes_impl,
             "detect_beats": audio_assets_mcp.detect_beats_impl,
             "generate_voiceover": audio_assets_mcp.generate_voiceover_impl,
+            "generate_word_captions": audio_assets_mcp.generate_word_captions_impl,
             "list_local_sfx": audio_assets_mcp.list_local_sfx_impl,
         },
     },
@@ -298,6 +301,9 @@ class SwarmEditRequest(BaseModel):
     vfx_preset: str = "dark_moody_glow"
     voiceover_text: str = ""
     auto_generate_assets: bool = True
+    base_url: str | None = None
+    api_key: str | None = None
+    model_name: str | None = None
 
 
 @app.get("/api/agent/cli/status")
@@ -332,11 +338,30 @@ async def api_run_swarm(req: SwarmEditRequest) -> dict[str, Any]:
             vfx_preset=req.vfx_preset,
             voiceover_text=req.voiceover_text,
             auto_generate_assets=req.auto_generate_assets,
+            base_url=req.base_url,
+            api_key=req.api_key,
+            model_name=req.model_name,
         )
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except Exception as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/api/projects/{project_id}/undo")
+async def api_undo(project_id: str) -> dict[str, Any]:
+    try:
+        return undo_timeline(project_id)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@app.post("/api/projects/{project_id}/redo")
+async def api_redo(project_id: str) -> dict[str, Any]:
+    try:
+        return redo_timeline(project_id)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
 # ---------------- Project CRUD & Media Streaming ----------------
