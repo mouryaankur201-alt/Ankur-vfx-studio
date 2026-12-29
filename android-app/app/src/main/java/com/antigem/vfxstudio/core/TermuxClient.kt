@@ -1,6 +1,9 @@
 package com.antigem.vfxstudio.core
 
+import com.antigem.vfxstudio.data.AssetCounts
+import com.antigem.vfxstudio.data.CliAgentStatus
 import com.antigem.vfxstudio.data.McpToolSpec
+import com.antigem.vfxstudio.data.ModelSettings
 import com.antigem.vfxstudio.data.ProjectSummary
 import com.antigem.vfxstudio.data.TermuxHealth
 import kotlinx.coroutines.Dispatchers
@@ -212,5 +215,142 @@ class TermuxClient {
                 .build()
             client.newCall(req).execute().use { it.isSuccessful }
         }.getOrDefault(false)
+    }
+
+    suspend fun getAssetCounts(baseUrl: String): AssetCounts = withContext(Dispatchers.IO) {
+        runCatching {
+            val req = Request.Builder()
+                .url("${baseUrl.trimEnd('/')}/api/assets")
+                .get()
+                .build()
+            client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return@withContext AssetCounts()
+                val obj = JSONObject(resp.body?.string().orEmpty())
+                AssetCounts(
+                    luts = obj.optJSONArray("luts")?.length() ?: 0,
+                    sfx = obj.optJSONArray("sfx")?.length() ?: 0,
+                    fonts = obj.optJSONArray("fonts")?.length() ?: 0
+                )
+            }
+        }.getOrDefault(AssetCounts())
+    }
+
+    suspend fun generateAssetPack(baseUrl: String, overwrite: Boolean = false): JSONObject =
+        withContext(Dispatchers.IO) {
+            val req = Request.Builder()
+                .url("${baseUrl.trimEnd('/')}/api/assets/generate_pack?overwrite=$overwrite")
+                .post("{}".toRequestBody(jsonMedia))
+                .build()
+            client.newCall(req).execute().use { resp ->
+                val body = resp.body?.string().orEmpty()
+                if (!resp.isSuccessful) {
+                    throw IllegalStateException("Asset pack failed (${resp.code}): $body")
+                }
+                JSONObject(body)
+            }
+        }
+
+    suspend fun uploadRawMedia(
+        baseUrl: String,
+        projectId: String,
+        filename: String,
+        bytes: ByteArray
+    ): JSONObject = withContext(Dispatchers.IO) {
+        val binaryMedia = "application/octet-stream".toMediaType()
+        val req = Request.Builder()
+            .url("${baseUrl.trimEnd('/')}/api/projects/$projectId/upload/$filename")
+            .post(bytes.toRequestBody(binaryMedia))
+            .build()
+        client.newCall(req).execute().use { resp ->
+            val body = resp.body?.string().orEmpty()
+            if (!resp.isSuccessful) {
+                throw IllegalStateException("Upload failed (${resp.code}): $body")
+            }
+            JSONObject(body)
+        }
+    }
+
+    suspend fun getCliAgentStatus(baseUrl: String): List<CliAgentStatus> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val req = Request.Builder()
+                    .url("${baseUrl.trimEnd('/')}/api/agent/cli/status")
+                    .get()
+                    .build()
+                client.newCall(req).execute().use { resp ->
+                    if (!resp.isSuccessful) return@withContext emptyList()
+                    val arr = JSONObject(resp.body?.string().orEmpty()).optJSONArray("agents")
+                        ?: return@withContext emptyList()
+                    buildList {
+                        for (i in 0 until arr.length()) {
+                            val o = arr.getJSONObject(i)
+                            add(
+                                CliAgentStatus(
+                                    id = o.optString("id"),
+                                    label = o.optString("label"),
+                                    installed = o.optBoolean("installed", false),
+                                    binary = o.optString("binary").takeIf { it.isNotBlank() && it != "null" }
+                                )
+                            )
+                        }
+                    }
+                }
+            }.getOrDefault(emptyList())
+        }
+
+    suspend fun runCliAgent(
+        baseUrl: String,
+        agentId: String,
+        prompt: String,
+        settings: ModelSettings
+    ): JSONObject = withContext(Dispatchers.IO) {
+        val payload = JSONObject().apply {
+            put("agent_id", agentId)
+            put("prompt", prompt)
+            put("project_id", settings.activeProjectId)
+            if (settings.baseUrl.isNotBlank()) put("base_url", settings.baseUrl)
+            if (settings.apiKey.isNotBlank()) put("api_key", settings.apiKey)
+            if (settings.modelName.isNotBlank()) put("model_name", settings.modelName)
+        }
+        val req = Request.Builder()
+            .url("${baseUrl.trimEnd('/')}/api/agent/cli")
+            .post(payload.toString().toRequestBody(jsonMedia))
+            .build()
+        client.newCall(req).execute().use { resp ->
+            val body = resp.body?.string().orEmpty()
+            if (!resp.isSuccessful) {
+                throw IllegalStateException("CLI agent failed (${resp.code}): $body")
+            }
+            JSONObject(body)
+        }
+    }
+
+    suspend fun runParallelSwarm(
+        baseUrl: String,
+        projectId: String,
+        goal: String,
+        headlineText: String = "ANTIGEM VFX",
+        vfxPreset: String = "dark_moody_glow",
+        voiceoverText: String = ""
+    ): JSONObject = withContext(Dispatchers.IO) {
+        val payload = JSONObject().apply {
+            put("project_id", projectId)
+            put("goal", goal)
+            put("headline_text", headlineText)
+            put("vfx_preset", vfxPreset)
+            put("voiceover_text", voiceoverText)
+            put("auto_generate_assets", true)
+        }
+        val req = Request.Builder()
+            .url("${baseUrl.trimEnd('/')}/api/agents/swarm")
+            .post(payload.toString().toRequestBody(jsonMedia))
+            .build()
+        client.newCall(req).execute().use { resp ->
+            val body = resp.body?.string().orEmpty()
+            if (!resp.isSuccessful) {
+                throw IllegalStateException("Parallel swarm failed (${resp.code}): $body")
+            }
+            JSONObject(body)
+        }
     }
 }

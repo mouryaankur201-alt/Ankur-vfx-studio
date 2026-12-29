@@ -27,9 +27,16 @@ class SettingsStore(private val context: Context) {
         val VIDS_URL = stringPreferencesKey("vids_url")
         val ENABLED_MCPS = stringSetPreferencesKey("enabled_mcp_servers")
         val WATCHDOG_ENABLED = booleanPreferencesKey("watchdog_enabled")
+        val AGENT_MODE = stringPreferencesKey("agent_mode")
+        val EXTERNAL_MCPS_JSON = stringPreferencesKey("external_mcp_servers_json")
     }
 
     val settingsFlow: Flow<ModelSettings> = context.studioDataStore.data.map { prefs ->
+        val modeRaw = prefs[Keys.AGENT_MODE] ?: AgentEngineMode.DIRECT_API.name
+        val mode = runCatching { AgentEngineMode.valueOf(modeRaw) }
+            .getOrDefault(AgentEngineMode.DIRECT_API)
+        val extJson = prefs[Keys.EXTERNAL_MCPS_JSON] ?: "[]"
+
         ModelSettings(
             baseUrl = prefs[Keys.BASE_URL] ?: "https://generativelanguage.googleapis.com/v1beta/openai",
             modelName = prefs[Keys.MODEL_NAME] ?: "gemini-2.5-flash",
@@ -39,7 +46,9 @@ class SettingsStore(private val context: Context) {
             flowUrl = prefs[Keys.FLOW_URL] ?: "https://labs.google/fx/tools/flow",
             vidsUrl = prefs[Keys.VIDS_URL] ?: "https://docs.google.com/videos",
             enabledMcpServers = prefs[Keys.ENABLED_MCPS] ?: DEFAULT_MCP_SERVERS,
-            watchdogEnabled = prefs[Keys.WATCHDOG_ENABLED] ?: true
+            watchdogEnabled = prefs[Keys.WATCHDOG_ENABLED] ?: true,
+            agentMode = mode,
+            externalMcpServers = ExternalMcpServer.listFromJson(extJson)
         )
     }
 
@@ -54,6 +63,8 @@ class SettingsStore(private val context: Context) {
             prefs[Keys.VIDS_URL] = settings.vidsUrl.trim()
             prefs[Keys.ENABLED_MCPS] = settings.enabledMcpServers
             prefs[Keys.WATCHDOG_ENABLED] = settings.watchdogEnabled
+            prefs[Keys.AGENT_MODE] = settings.agentMode.name
+            prefs[Keys.EXTERNAL_MCPS_JSON] = ExternalMcpServer.listToJson(settings.externalMcpServers)
         }
     }
 
@@ -74,6 +85,18 @@ class SettingsStore(private val context: Context) {
     suspend fun setWatchdogEnabled(enabled: Boolean) {
         context.studioDataStore.edit { prefs ->
             prefs[Keys.WATCHDOG_ENABLED] = enabled
+        }
+    }
+
+    suspend fun setAgentMode(mode: AgentEngineMode) {
+        context.studioDataStore.edit { prefs ->
+            prefs[Keys.AGENT_MODE] = mode.name
+        }
+    }
+
+    suspend fun saveExternalMcpServers(items: List<ExternalMcpServer>) {
+        context.studioDataStore.edit { prefs ->
+            prefs[Keys.EXTERNAL_MCPS_JSON] = ExternalMcpServer.listToJson(items)
         }
     }
 }

@@ -864,6 +864,8 @@
             logTicker(`RENDER ERROR: ${msg.error}`);
           } else if (msg.event === 'agent_log') {
             logTicker(`[${(msg.phase || 'info').toUpperCase()}] ${msg.tool ? msg.tool + ': ' : ''}${msg.message}`);
+          } else if (msg.event === 'subagent_update') {
+            logTicker(`⚡ [${(msg.lane || '').toUpperCase()}] ${msg.status}: ${msg.message}${msg.elapsed_ms ? ` (${msg.elapsed_ms}ms)` : ''}`);
           }
         });
 

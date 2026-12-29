@@ -1,5 +1,7 @@
 package com.antigem.vfxstudio.ui
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -22,24 +24,33 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.UploadFile
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -49,6 +60,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -66,10 +78,19 @@ fun McpTermuxTab(viewModel: StudioViewModel) {
     val projects by viewModel.projects.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val logs by viewModel.engineLogs.collectAsStateWithLifecycle()
+    val cliAgents by viewModel.cliAgents.collectAsStateWithLifecycle()
+    val assetCounts by viewModel.assetCounts.collectAsStateWithLifecycle()
     val serviceRunning by viewModel.serviceRunning.collectAsStateWithLifecycle()
     val allTools = viewModel.allAvailableTools()
 
-    // Gently auto-refresh engine logs while on this tab
+    var showAddMcpDialog by remember { mutableStateOf(false) }
+
+    val mediaPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) viewModel.importRawMediaFromUri(uri)
+    }
+
     LaunchedEffect(Unit) {
         while (true) {
             viewModel.refreshLogs()
@@ -84,7 +105,7 @@ fun McpTermuxTab(viewModel: StudioViewModel) {
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // 1. Engine Health + Persistent Foreground Service Switch
+        // 1. Engine Health + One-Tap Controls + Foreground Service
         item {
             Surface(
                 color = StudioColors.Surface,
@@ -125,7 +146,6 @@ fun McpTermuxTab(viewModel: StudioViewModel) {
 
                     Spacer(Modifier.height(10.dp))
 
-                    // One-Tap AntiGem-style Controls
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -174,7 +194,7 @@ fun McpTermuxTab(viewModel: StudioViewModel) {
                                 fontWeight = FontWeight.SemiBold
                             )
                             Text(
-                                if (serviceRunning) "Active watchdog notification polling every 4s" else "Auto-monitor Termux & add notification quick controls",
+                                if (serviceRunning) "Watchdog notification active (4s poll)" else "Auto-monitor Termux + quick actions",
                                 color = StudioColors.TextSecondary,
                                 fontSize = 10.sp
                             )
@@ -192,7 +212,168 @@ fun McpTermuxTab(viewModel: StudioViewModel) {
             }
         }
 
-        // 2. AntiGem-Style One-Tap Readiness Checklist
+        // 2. Built-in Raw Material Hub (LUTs, SFX, Beats & Phone Gallery Import)
+        item {
+            Surface(
+                color = StudioColors.Surface,
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, StudioColors.Purple.copy(0.5f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Raw Material Hub (In-App Assets)",
+                        color = StudioColors.TextPrimary,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp
+                    )
+                    Text(
+                        "LUTs: ${assetCounts.luts} • SFX/Loops: ${assetCounts.sfx} • Fonts: ${assetCounts.fonts} (/sdcard/AntiGemStudio/assets/)",
+                        color = StudioColors.TextSecondary,
+                        fontSize = 11.sp,
+                        fontFamily = FontFamily.Monospace
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Button(
+                            onClick = { viewModel.generateRawMaterialPack() },
+                            colors = ButtonDefaults.buttonColors(containerColor = StudioColors.Purple),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Filled.LibraryMusic, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Get Starter Pack", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                mediaPicker.launch(arrayOf("video/*", "audio/*", "image/*"))
+                            },
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Filled.UploadFile, contentDescription = null, tint = StudioColors.Cyan, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Import Media", color = StudioColors.Cyan, fontSize = 11.sp, maxLines = 1)
+                        }
+                    }
+                }
+            }
+        }
+
+        // 3. AntiGem CLI Agents Status (Antigravity / Claude Code / OpenCode)
+        item {
+            Surface(
+                color = StudioColors.Surface,
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, StudioColors.Border),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        "AntiGem Editing Agents (Termux CLI)",
+                        color = StudioColors.TextPrimary,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp
+                    )
+                    if (cliAgents.isEmpty()) {
+                        Text(
+                            "Start Termux engine to detect Antigravity (agy), Claude Code (claude), and OpenCode (opencode).",
+                            color = StudioColors.TextSecondary,
+                            fontSize = 11.sp
+                        )
+                    } else {
+                        cliAgents.forEach { a ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = if (a.installed) Icons.Filled.CheckCircle else Icons.Filled.ErrorOutline,
+                                    contentDescription = null,
+                                    tint = if (a.installed) StudioColors.Green else StudioColors.TextSecondary,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(a.label, color = StudioColors.TextPrimary, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                                Text(
+                                    text = if (a.installed) "READY" else "NOT INSTALLED",
+                                    color = if (a.installed) StudioColors.Green else StudioColors.TextSecondary,
+                                    fontSize = 10.sp,
+                                    fontFamily = FontFamily.Monospace
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 4. Custom External MCP Servers & Keys (OmniRoute / GitHub / Remote HTTP)
+        item {
+            Surface(
+                color = StudioColors.Surface,
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, StudioColors.Border),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "Custom MCP Servers & Keys",
+                            color = StudioColors.TextPrimary,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Surface(
+                            onClick = { showAddMcpDialog = true },
+                            color = StudioColors.CyanDim,
+                            shape = RoundedCornerShape(8.dp),
+                            border = BorderStroke(1.dp, StudioColors.Cyan)
+                        ) {
+                            Text(
+                                "+ Add",
+                                color = StudioColors.Cyan,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            )
+                        }
+                    }
+                    if (settings.externalMcpServers.isEmpty()) {
+                        Text(
+                            "Add your personal OmniRoute, GitHub, or remote HTTP MCP endpoints + Bearer API keys (stored locally in DataStore).",
+                            color = StudioColors.TextSecondary,
+                            fontSize = 10.sp
+                        )
+                    } else {
+                        settings.externalMcpServers.forEach { ext ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(ext.name, color = StudioColors.TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                    Text(ext.url, color = StudioColors.TextSecondary, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+                                }
+                                Switch(
+                                    checked = ext.enabled,
+                                    onCheckedChange = { viewModel.toggleExternalMcpServer(ext.id, it) }
+                                )
+                                IconButton(onClick = { viewModel.removeExternalMcpServer(ext.id) }) {
+                                    Icon(Icons.Filled.Delete, contentDescription = "Remove", tint = StudioColors.Crimson, modifier = Modifier.size(18.dp))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 5. One-Tap Readiness Checklist
         item {
             Surface(
                 color = StudioColors.Surface,
@@ -221,9 +402,7 @@ fun McpTermuxTab(viewModel: StudioViewModel) {
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(
-                            onClick = {
-                                clipboard.setText(AnnotatedString(TermuxBridge.ONE_TAP_SETUP_SCRIPT))
-                            },
+                            onClick = { clipboard.setText(AnnotatedString(TermuxBridge.ONE_TAP_SETUP_SCRIPT)) },
                             shape = RoundedCornerShape(8.dp),
                             modifier = Modifier.weight(1f)
                         ) {
@@ -245,7 +424,7 @@ fun McpTermuxTab(viewModel: StudioViewModel) {
             }
         }
 
-        // 3. Per-Server MCP Toggles
+        // 6. Per-Server MCP Toggles
         item {
             Surface(
                 color = StudioColors.Surface,
@@ -255,7 +434,7 @@ fun McpTermuxTab(viewModel: StudioViewModel) {
             ) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        "MCP Server Toggles (Director Tool Access)",
+                        "Built-in MCP Server Toggles",
                         color = StudioColors.TextPrimary,
                         fontWeight = FontWeight.Bold,
                         fontSize = 13.sp
@@ -289,7 +468,7 @@ fun McpTermuxTab(viewModel: StudioViewModel) {
             }
         }
 
-        // 4. Live Engine Log Console
+        // 7. Live Engine Log Console
         item {
             Surface(
                 color = Color(0xFF05070B),
@@ -330,7 +509,7 @@ fun McpTermuxTab(viewModel: StudioViewModel) {
             }
         }
 
-        // 5. Projects Section
+        // 8. Projects Section
         item {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -383,7 +562,7 @@ fun McpTermuxTab(viewModel: StudioViewModel) {
             }
         }
 
-        // 6. Connected MCP Tools Catalog
+        // 9. Connected MCP Tools Catalog
         item {
             Text(
                 "Connected MCP Tools (${allTools.size})",
@@ -397,6 +576,71 @@ fun McpTermuxTab(viewModel: StudioViewModel) {
             ToolSpecCard(tool, enabled = settings.enabledMcpServers.contains(tool.server))
         }
     }
+
+    if (showAddMcpDialog) {
+        AddExternalMcpDialog(
+            onDismiss = { showAddMcpDialog = false },
+            onAdd = { name, url, key ->
+                viewModel.addExternalMcpServer(name, url, key)
+                showAddMcpDialog = false
+            }
+        )
+    }
+}
+
+@Composable
+private fun AddExternalMcpDialog(
+    onDismiss: () -> Unit,
+    onAdd: (String, String, String) -> Unit
+) {
+    var name by remember { mutableStateOf("") }
+    var url by remember { mutableStateOf("") }
+    var apiKey by remember { mutableStateOf("") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = StudioColors.Surface,
+        title = { Text("Add Custom MCP Server / Key", color = StudioColors.TextPrimary) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("Name (e.g. OmniRoute MCP / GitHub)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = url,
+                    onValueChange = { url = it },
+                    label = { Text("Server URL (https://... or http://127.0.0.1:...)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = apiKey,
+                    onValueChange = { apiKey = it },
+                    label = { Text("Bearer API / MCP Key (optional)") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onAdd(name, url, apiKey) },
+                colors = ButtonDefaults.buttonColors(containerColor = StudioColors.Cyan)
+            ) {
+                Text("Add", color = Color(0xFF001A20), fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel", color = StudioColors.TextSecondary)
+            }
+        }
+    )
 }
 
 @Composable

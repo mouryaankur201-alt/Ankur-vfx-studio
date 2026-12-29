@@ -2,6 +2,7 @@ package com.antigem.vfxstudio.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,16 +12,16 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Settings
@@ -50,13 +51,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.antigem.vfxstudio.data.AgentEngineMode
 import com.antigem.vfxstudio.data.ChatMessage
 import com.antigem.vfxstudio.data.MODEL_PRESETS
 import com.antigem.vfxstudio.data.MessageRole
 import com.antigem.vfxstudio.data.ModelSettings
+import com.antigem.vfxstudio.data.SubagentLaneState
 import com.antigem.vfxstudio.ui.theme.StudioColors
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -66,6 +70,7 @@ fun DirectorTab(viewModel: StudioViewModel) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val isRunning by viewModel.isAgentRunning.collectAsStateWithLifecycle()
     val health by viewModel.health.collectAsStateWithLifecycle()
+    val lanes by viewModel.subagentLanes.collectAsStateWithLifecycle()
     val toolCount = viewModel.activeToolsForAgent().size
 
     var input by remember { mutableStateOf("") }
@@ -83,42 +88,88 @@ fun DirectorTab(viewModel: StudioViewModel) {
             .fillMaxSize()
             .background(StudioColors.Bg)
     ) {
-        // Header with active model badge, Termux status dot, and Model Switcher button
-        Surface(
-            color = StudioColors.Surface,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
+        // Header with active model badge, Termux status dot, and Model/OmniRoute Settings button
+        Surface(color = StudioColors.Surface, modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Row(
                     modifier = Modifier
-                        .size(10.dp)
-                        .clip(CircleShape)
-                        .background(if (health.online) StudioColors.Green else StudioColors.Crimson)
-                )
-                Spacer(Modifier.width(8.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "AI Director",
-                        color = StudioColors.TextPrimary,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 16.sp
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(10.dp)
+                            .clip(CircleShape)
+                            .background(if (health.online) StudioColors.Green else StudioColors.Crimson)
                     )
-                    Text(
-                        text = "${settings.modelName} • $toolCount tools • #${settings.activeProjectId}",
-                        color = StudioColors.TextSecondary,
-                        fontSize = 11.sp
-                    )
+                    Spacer(Modifier.width(8.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "AntiGem Director",
+                            color = StudioColors.TextPrimary,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 15.sp
+                        )
+                        Text(
+                            text = "${settings.agentMode.label} • ${settings.modelName} • $toolCount tools • #${settings.activeProjectId}",
+                            color = StudioColors.TextSecondary,
+                            fontSize = 10.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    IconButton(onClick = { viewModel.launchParallelSwarm() }) {
+                        Icon(Icons.Filled.Bolt, contentDescription = "4x Fast Edit", tint = StudioColors.Amber)
+                    }
+                    IconButton(onClick = { viewModel.clearChat() }) {
+                        Icon(Icons.Filled.DeleteSweep, contentDescription = "Clear", tint = StudioColors.TextSecondary)
+                    }
+                    IconButton(onClick = { showModelDialog = true }) {
+                        Icon(Icons.Filled.Settings, contentDescription = "Model & OmniRoute Settings", tint = StudioColors.Cyan)
+                    }
                 }
-                IconButton(onClick = { viewModel.clearChat() }) {
-                    Icon(Icons.Filled.DeleteSweep, contentDescription = "Clear", tint = StudioColors.TextSecondary)
+
+                // AntiGem-style Multi-Agent Selector Strip
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    AgentEngineMode.entries.forEach { mode ->
+                        val selected = settings.agentMode == mode
+                        Surface(
+                            onClick = { viewModel.setAgentMode(mode) },
+                            shape = RoundedCornerShape(16.dp),
+                            color = if (selected) StudioColors.CyanDim else StudioColors.SurfaceElevated,
+                            border = BorderStroke(
+                                1.dp,
+                                if (selected) StudioColors.Cyan else StudioColors.Border
+                            )
+                        ) {
+                            Text(
+                                text = mode.label,
+                                color = if (selected) StudioColors.Cyan else StudioColors.TextSecondary,
+                                fontSize = 10.sp,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                            )
+                        }
+                    }
                 }
-                IconButton(onClick = { showModelDialog = true }) {
-                    Icon(Icons.Filled.Settings, contentDescription = "Model Settings", tint = StudioColors.Cyan)
+
+                // Live 4-Lane Parallel Subagent Monitor
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    lanes.forEach { lane ->
+                        SubagentLaneCard(lane, modifier = Modifier.weight(1f))
+                    }
                 }
             }
         }
@@ -147,7 +198,11 @@ fun DirectorTab(viewModel: StudioViewModel) {
                             color = StudioColors.Cyan
                         )
                         Spacer(Modifier.width(8.dp))
-                        Text("Agent executing tool loop...", color = StudioColors.Cyan, fontSize = 12.sp)
+                        Text(
+                            "Running ${settings.agentMode.label}...",
+                            color = StudioColors.Cyan,
+                            fontSize = 12.sp
+                        )
                     }
                 }
             }
@@ -157,17 +212,21 @@ fun DirectorTab(viewModel: StudioViewModel) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
                 .padding(horizontal = 12.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
+            QuickChip("4x Fast Edit") {
+                viewModel.launchParallelSwarm("dark moody glow reel edit", "ANTIGEM VFX")
+            }
+            QuickChip("Raw Materials") {
+                viewModel.generateRawMaterialPack()
+            }
             QuickChip("Glow + Kinetic") {
                 input = "Add dark_moody_glow VFX (0.5s-4s) and chromatic kinetic_text 'DROP NOW' at 1.0s on project ${settings.activeProjectId}"
             }
-            QuickChip("Detect Beats") {
-                input = "Analyze audio beats and split clips on beat markers for ${settings.activeProjectId}"
-            }
             QuickChip("Render MP4") {
-                input = "Render final 1080x1920 MP4 for ${settings.activeProjectId}"
+                viewModel.triggerFinalRender()
             }
         }
 
@@ -183,7 +242,12 @@ fun DirectorTab(viewModel: StudioViewModel) {
                     value = input,
                     onValueChange = { input = it },
                     modifier = Modifier.weight(1f),
-                    placeholder = { Text("Direct the VFX edit (e.g. beat cut + glow)...", fontSize = 13.sp) },
+                    placeholder = {
+                        Text(
+                            "Direct ${settings.agentMode.label} (beat cut, glow, VO)...",
+                            fontSize = 12.sp
+                        )
+                    },
                     maxLines = 4,
                     shape = RoundedCornerShape(14.dp),
                     colors = OutlinedTextFieldDefaults.colors(
@@ -233,6 +297,48 @@ fun DirectorTab(viewModel: StudioViewModel) {
                 showModelDialog = false
             }
         )
+    }
+}
+
+@Composable
+private fun SubagentLaneCard(lane: SubagentLaneState, modifier: Modifier = Modifier) {
+    val dotColor = when (lane.status) {
+        "running" -> StudioColors.Amber
+        "done" -> StudioColors.Green
+        "error" -> StudioColors.Crimson
+        else -> StudioColors.Border
+    }
+    Surface(
+        color = StudioColors.SurfaceElevated,
+        shape = RoundedCornerShape(8.dp),
+        border = BorderStroke(1.dp, dotColor.copy(alpha = 0.5f)),
+        modifier = modifier
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(dotColor)
+                )
+                Spacer(Modifier.width(4.dp))
+                Text(
+                    text = lane.label,
+                    color = StudioColors.TextPrimary,
+                    fontSize = 8.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1
+                )
+            }
+            Text(
+                text = if (lane.elapsedMs > 0) "${lane.elapsedMs}ms" else lane.status.uppercase(),
+                color = if (lane.status == "done") StudioColors.Green else StudioColors.TextSecondary,
+                fontSize = 8.sp,
+                fontFamily = FontFamily.Monospace,
+                maxLines = 1
+            )
+        }
     }
 }
 
@@ -324,13 +430,13 @@ private fun ModelSettingsDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = StudioColors.Surface,
-        title = { Text("Dynamic Model Switcher", color = StudioColors.TextPrimary) },
+        title = { Text("OmniRoute & Model Switcher", color = StudioColors.TextPrimary) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    "Pick a preset or enter any OpenAI-compatible API (Neon, Helium, Custom).",
+                    "Pick OmniRoute or any OpenAI-compatible API / personal key (saved in DataStore).",
                     color = StudioColors.TextSecondary,
-                    fontSize = 12.sp
+                    fontSize = 11.sp
                 )
                 Row(
                     modifier = Modifier
@@ -348,21 +454,21 @@ private fun ModelSettingsDialog(
                 OutlinedTextField(
                     value = baseUrl,
                     onValueChange = { baseUrl = it },
-                    label = { Text("Base URL") },
+                    label = { Text("Base URL (OmniRoute / OpenAI)") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = modelName,
                     onValueChange = { modelName = it },
-                    label = { Text("Model Name (Neon / Helium / etc.)") },
+                    label = { Text("Model Name (auto / Neon / Helium)") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = apiKey,
                     onValueChange = { apiKey = it },
-                    label = { Text("API Key (saved in DataStore)") },
+                    label = { Text("Personal API / OmniRoute Key") },
                     singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
                     modifier = Modifier.fillMaxWidth()

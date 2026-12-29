@@ -1,6 +1,8 @@
 package com.antigem.vfxstudio.ui
 
 import android.app.Application
+import android.net.Uri
+import android.provider.OpenableColumns
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.antigem.vfxstudio.core.AgentLoop
@@ -10,14 +12,20 @@ import com.antigem.vfxstudio.core.StudioForegroundService
 import com.antigem.vfxstudio.core.TermuxBridge
 import com.antigem.vfxstudio.core.TermuxClient
 import com.antigem.vfxstudio.core.TermuxEnvironmentStatus
+import com.antigem.vfxstudio.data.AgentEngineMode
+import com.antigem.vfxstudio.data.AssetCounts
 import com.antigem.vfxstudio.data.ChatMessage
+import com.antigem.vfxstudio.data.CliAgentStatus
+import com.antigem.vfxstudio.data.ExternalMcpServer
 import com.antigem.vfxstudio.data.McpToolSpec
 import com.antigem.vfxstudio.data.MessageRole
 import com.antigem.vfxstudio.data.ModelSettings
 import com.antigem.vfxstudio.data.ProjectSummary
 import com.antigem.vfxstudio.data.SettingsStore
 import com.antigem.vfxstudio.data.StudioTab
+import com.antigem.vfxstudio.data.SubagentLaneState
 import com.antigem.vfxstudio.data.TermuxHealth
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -26,6 +34,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.util.UUID
 
@@ -53,11 +62,20 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
             ChatMessage(
                 id = UUID.randomUUID().toString(),
                 role = MessageRole.ASSISTANT,
-                content = "AntiGem VFX Director ready. MCP & Termux tab se 1-tap Setup & Start karo, apna Model Preset / API Key set karo, aur direct 9:16 edit command do!"
+                content = "AntiGem VFX Studio ready! Agent mode choose karo (API/OmniRoute, 4x Parallel Swarm, Antigravity, Claude Code, OpenCode) aur ek prompt mein poore 4-track edit + raw materials chala do."
             )
         )
     )
     val messages: StateFlow<List<ChatMessage>> = _messages.asStateFlow()
+
+    private val _subagentLanes = MutableStateFlow(defaultSubagentLanes())
+    val subagentLanes: StateFlow<List<SubagentLaneState>> = _subagentLanes.asStateFlow()
+
+    private val _cliAgents = MutableStateFlow<List<CliAgentStatus>>(emptyList())
+    val cliAgents: StateFlow<List<CliAgentStatus>> = _cliAgents.asStateFlow()
+
+    private val _assetCounts = MutableStateFlow(AssetCounts())
+    val assetCounts: StateFlow<AssetCounts> = _assetCounts.asStateFlow()
 
     private val _isAgentRunning = MutableStateFlow(false)
     val isAgentRunning: StateFlow<Boolean> = _isAgentRunning.asStateFlow()
@@ -83,7 +101,6 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     private var activeAgentJob: Job? = null
 
     init {
-        // Mirror live health updates pushed by StudioForegroundService
         viewModelScope.launch {
             StudioEngineBus.health.collectLatest { h ->
                 val wasOnline = _health.value.online
@@ -97,11 +114,21 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         refreshLogs()
     }
 
+    private fun defaultSubagentLanes(): List<SubagentLaneState> = listOf(
+        SubagentLaneState("cut_pacing", "CUT & PACE"),
+        SubagentLaneState("vfx_color", "VFX & LUT"),
+        SubagentLaneState("motion_gfx", "MOTION GFX"),
+        SubagentLaneState("audio_vo", "AUDIO & VO")
+    )
+
     fun selectTab(tab: StudioTab) {
         _selectedTab.value = tab
         if (tab == StudioTab.TERMUX) {
             refreshEnvironment()
             refreshLogs()
+            if (_health.value.online) {
+                viewModelScope.launch { syncEngineCatalog(settings.value.termuxBaseUrl) }
+            }
         }
     }
 
@@ -111,6 +138,13 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
     fun refreshEnvironment() {
         _envStatus.value = TermuxBridge.inspectEnvironment(appContext)
+    }
+
+    fun setAgentMode(mode: AgentEngineMode) {
+        viewModelScope.launch {
+            settingsStore.setAgentMode(mode)
+            _statusToast.value = "Agent mode: ${mode.label}"
+        }
     }
 
     fun saveSettings(updated: ModelSettings) {
@@ -134,6 +168,39 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             settingsStore.setMcpServerEnabled(server, enabled)
             _statusToast.value = "${server.uppercase()} MCP ${if (enabled) "enabled" else "paused"}"
+        }
+    }
+
+    fun addExternalMcpServer(name: String, url: String, apiKey: String) {
+        val cleanUrl = url.trim()
+        if (cleanUrl.isBlank()) return
+        val newItem = ExternalMcpServer(
+            id = "mcp_${UUID.randomUUID().toString().take(8)}",
+            name = name.trim().ifBlank { "Custom MCP" },
+            url = cleanUrl,
+            apiKey = apiKey.trim(),
+            enabled = true
+        )
+        viewModelScope.launch {
+            settingsStore.saveExternalMcpServers(settings.value.externalMcpServers + newItem)
+            _statusToast.value = "Added MCP: ${newItem.name}"
+        }
+    }
+
+    fun toggleExternalMcpServer(id: String, enabled: Boolean) {
+        viewModelScope.launch {
+            val next = settings.value.externalMcpServers.map {
+                if (it.id == id) it.copy(enabled = enabled) else it
+            }
+            settingsStore.saveExternalMcpServers(next)
+        }
+    }
+
+    fun removeExternalMcpServer(id: String) {
+        viewModelScope.launch {
+            val next = settings.value.externalMcpServers.filterNot { it.id == id }
+            settingsStore.saveExternalMcpServers(next)
+            _statusToast.value = "Removed custom MCP"
         }
     }
 
@@ -204,6 +271,98 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    fun generateRawMaterialPack() {
+        viewModelScope.launch {
+            runCatching { termuxClient.generateAssetPack(settings.value.termuxBaseUrl, overwrite = false) }
+                .onSuccess { res ->
+                    val count = res.optInt("created_count", 0)
+                    _assetCounts.value = termuxClient.getAssetCounts(settings.value.termuxBaseUrl)
+                    _statusToast.value = if (count > 0) {
+                        "Generated $count starter LUTs/SFX/loops!"
+                    } else {
+                        "Raw material pack already ready!"
+                    }
+                }
+                .onFailure { _statusToast.value = "Pack error: ${it.message}" }
+        }
+    }
+
+    fun importRawMediaFromUri(uri: Uri) {
+        val pid = settings.value.activeProjectId
+        viewModelScope.launch {
+            runCatching {
+                val (name, bytes) = withContext(Dispatchers.IO) {
+                    var resolved = "media_${System.currentTimeMillis()}.mp4"
+                    appContext.contentResolver.query(uri, null, null, null, null)?.use { c ->
+                        val idx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                        if (idx >= 0 && c.moveToFirst()) {
+                            resolved = c.getString(idx) ?: resolved
+                        }
+                    }
+                    val raw = appContext.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                        ?: throw IllegalStateException("Cannot read selected file")
+                    resolved.replace(Regex("[^A-Za-z0-9._-]"), "_") to raw
+                }
+                termuxClient.uploadRawMedia(settings.value.termuxBaseUrl, pid, name, bytes)
+            }.onSuccess { res ->
+                _statusToast.value = "Imported to ${res.optString("path")}"
+            }.onFailure {
+                _statusToast.value = "Import failed: ${it.message}"
+            }
+        }
+    }
+
+    fun launchParallelSwarm(goal: String = "dark moody glow reel edit", headlineText: String = "ANTIGEM VFX") {
+        if (_isAgentRunning.value) return
+        val pid = settings.value.activeProjectId
+        appendMessage(MessageRole.USER, "[4x Swarm] $goal")
+        _isAgentRunning.value = true
+        _subagentLanes.value = defaultSubagentLanes().map {
+            it.copy(status = "running", message = "Working in parallel...", elapsedMs = 0L)
+        }
+        activeAgentJob = viewModelScope.launch {
+            try {
+                val res = termuxClient.runParallelSwarm(
+                    baseUrl = settings.value.termuxBaseUrl,
+                    projectId = pid,
+                    goal = goal,
+                    headlineText = headlineText
+                )
+                val lanesArr = res.optJSONArray("lanes")
+                val updated = defaultSubagentLanes().toMutableList()
+                if (lanesArr != null) {
+                    for (i in 0 until lanesArr.length()) {
+                        val o = lanesArr.getJSONObject(i)
+                        val laneKey = o.optString("lane")
+                        val idx = updated.indexOfFirst { it.lane == laneKey }
+                        if (idx >= 0) {
+                            updated[idx] = updated[idx].copy(
+                                status = if (o.optBoolean("ok")) "done" else "error",
+                                message = o.optString("message").ifBlank { o.optString("error") },
+                                elapsedMs = o.optLong("elapsed_ms", 0L)
+                            )
+                        }
+                    }
+                }
+                _subagentLanes.value = updated
+                val totalMs = res.optLong("total_elapsed_ms", 0L)
+                appendMessage(
+                    MessageRole.ASSISTANT,
+                    "4x Parallel Swarm done in ${totalMs}ms!\n" +
+                        updated.joinToString("\n") { "• ${it.label}: ${it.message} (${it.elapsedMs}ms)" }
+                )
+                syncEngineCatalog(settings.value.termuxBaseUrl)
+            } catch (e: Exception) {
+                _subagentLanes.value = _subagentLanes.value.map {
+                    it.copy(status = "error", message = e.message ?: "Failed")
+                }
+                appendMessage(MessageRole.ERROR, "Swarm error: ${e.message}")
+            } finally {
+                _isAgentRunning.value = false
+            }
+        }
+    }
+
     fun refreshLogs() {
         viewModelScope.launch {
             val local = TermuxBridge.readLocalEngineLog(100)
@@ -236,6 +395,10 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
             .onSuccess { _termuxTools.value = it }
         runCatching { termuxClient.listProjects(baseUrl) }
             .onSuccess { _projects.value = it }
+        runCatching { termuxClient.getCliAgentStatus(baseUrl) }
+            .onSuccess { _cliAgents.value = it }
+        runCatching { termuxClient.getAssetCounts(baseUrl) }
+            .onSuccess { _assetCounts.value = it }
     }
 
     fun refreshTermuxStatus(overrideUrl: String? = null) {
@@ -250,6 +413,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
             } else {
                 _termuxTools.value = emptyList()
                 _projects.value = emptyList()
+                _cliAgents.value = emptyList()
             }
             refreshLogs()
         }
@@ -290,25 +454,58 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         val trimmed = prompt.trim()
         if (trimmed.isEmpty() || _isAgentRunning.value) return
 
-        appendMessage(MessageRole.USER, trimmed)
-        _isAgentRunning.value = true
-        activeAgentJob = viewModelScope.launch {
-            try {
-                if (_termuxTools.value.isEmpty() && _health.value.online) {
-                    syncEngineCatalog(settings.value.termuxBaseUrl)
-                }
-                agentLoop.runTurn(
-                    settings = settings.value,
-                    userMessage = trimmed,
-                    tools = activeToolsForAgent(),
-                    onStep = { role, content, toolName ->
-                        appendMessage(role, content, toolName)
+        val mode = settings.value.agentMode
+        when (mode) {
+            AgentEngineMode.SWARM -> {
+                launchParallelSwarm(goal = trimmed, headlineText = trimmed.take(20).uppercase())
+            }
+            AgentEngineMode.ANTIGRAVITY, AgentEngineMode.CLAUDE_CODE, AgentEngineMode.OPENCODE -> {
+                appendMessage(MessageRole.USER, "[${mode.label}] $trimmed")
+                _isAgentRunning.value = true
+                activeAgentJob = viewModelScope.launch {
+                    try {
+                        appendMessage(MessageRole.THINK, "Running ${mode.label} via Termux engine...")
+                        val res = termuxClient.runCliAgent(
+                            baseUrl = settings.value.termuxBaseUrl,
+                            agentId = mode.id,
+                            prompt = trimmed,
+                            settings = settings.value
+                        )
+                        val out = res.optString("stdout").ifBlank { res.optString("stderr") }
+                        appendMessage(
+                            if (res.optBoolean("ok")) MessageRole.ASSISTANT else MessageRole.ERROR,
+                            out.ifBlank { "${mode.label} exited with code ${res.optInt("returncode")}" },
+                            toolName = mode.label
+                        )
+                    } catch (e: Exception) {
+                        appendMessage(MessageRole.ERROR, e.message ?: "${mode.label} failed")
+                    } finally {
+                        _isAgentRunning.value = false
                     }
-                )
-            } catch (e: Exception) {
-                appendMessage(MessageRole.ERROR, e.message ?: "Agent loop failed")
-            } finally {
-                _isAgentRunning.value = false
+                }
+            }
+            AgentEngineMode.DIRECT_API -> {
+                appendMessage(MessageRole.USER, trimmed)
+                _isAgentRunning.value = true
+                activeAgentJob = viewModelScope.launch {
+                    try {
+                        if (_termuxTools.value.isEmpty() && _health.value.online) {
+                            syncEngineCatalog(settings.value.termuxBaseUrl)
+                        }
+                        agentLoop.runTurn(
+                            settings = settings.value,
+                            userMessage = trimmed,
+                            tools = activeToolsForAgent(),
+                            onStep = { role, content, toolName ->
+                                appendMessage(role, content, toolName)
+                            }
+                        )
+                    } catch (e: Exception) {
+                        appendMessage(MessageRole.ERROR, e.message ?: "Agent loop failed")
+                    } finally {
+                        _isAgentRunning.value = false
+                    }
+                }
             }
         }
     }
@@ -329,6 +526,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                 content = "Chat cleared. Ready for the next VFX sequence."
             )
         )
+        _subagentLanes.value = defaultSubagentLanes()
     }
 
     private fun appendMessage(role: MessageRole, content: String, toolName: String? = null) {

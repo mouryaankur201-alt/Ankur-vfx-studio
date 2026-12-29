@@ -21,6 +21,7 @@ from fastapi import (
     BackgroundTasks,
     FastAPI,
     HTTPException,
+    Request,
     WebSocket,
     WebSocketDisconnect,
 )
@@ -32,8 +33,10 @@ ENGINE_DIR = Path(__file__).resolve().parent
 if str(ENGINE_DIR) not in sys.path:
     sys.path.insert(0, str(ENGINE_DIR))
 
+from agent_swarm import detect_cli_agents, run_cli_agent, run_parallel_swarm
 from config import HOST, PORT, STUDIO_ROOT, ensure_project_dirs, ensure_studio_dirs, get_project_dir
 from mcp import audio_assets_mcp, timeline_mcp, vfx_design_mcp
+from starter_assets import generate_starter_pack
 from timeline_schema import TimelineProject
 from timeline_store import (
     attach_event_loop,
@@ -252,6 +255,88 @@ async def api_shutdown() -> dict[str, Any]:
     emit_event({"event": "agent_log", "phase": "info", "message": "Engine shutting down..."})
     threading.Thread(target=_exit_soon, daemon=True).start()
     return {"status": "shutting_down"}
+
+
+# ---------------- Raw Material Starter Pack & Direct Uploads ----------------
+
+
+@app.post("/api/assets/generate_pack")
+async def api_generate_asset_pack(overwrite: bool = False) -> dict[str, Any]:
+    return await asyncio.to_thread(generate_starter_pack, overwrite)
+
+
+@app.post("/api/projects/{project_id}/upload/{filename}")
+async def api_upload_raw_media(project_id: str, filename: str, request: Request) -> dict[str, Any]:
+    safe_name = Path(filename).name
+    if not safe_name:
+        raise HTTPException(status_code=400, detail="Invalid filename")
+    proj_dir = ensure_project_dirs(project_id)
+    dest = proj_dir / "media" / safe_name
+    body = await request.body()
+    if not body:
+        raise HTTPException(status_code=400, detail="Empty upload body")
+    dest.write_bytes(body)
+    return {"ok": True, "project_id": project_id, "path": str(dest), "size_bytes": len(body)}
+
+
+# ---------------- AntiGem CLI Agents (Antigravity / Claude Code / OpenCode) & Parallel Swarm ----------------
+
+
+class CliAgentRequest(BaseModel):
+    agent_id: str
+    prompt: str
+    project_id: str
+    base_url: str | None = None
+    api_key: str | None = None
+    model_name: str | None = None
+
+
+class SwarmEditRequest(BaseModel):
+    project_id: str
+    goal: str = "Pro cinematic vertical reel edit"
+    headline_text: str = "ANTIGEM VFX"
+    vfx_preset: str = "dark_moody_glow"
+    voiceover_text: str = ""
+    auto_generate_assets: bool = True
+
+
+@app.get("/api/agent/cli/status")
+async def api_cli_status() -> dict[str, Any]:
+    return {"agents": detect_cli_agents()}
+
+
+@app.post("/api/agent/cli")
+async def api_run_cli_agent(req: CliAgentRequest) -> dict[str, Any]:
+    try:
+        return await run_cli_agent(
+            agent_id=req.agent_id,
+            prompt=req.prompt,
+            project_id=req.project_id,
+            base_url=req.base_url,
+            api_key=req.api_key,
+            model_name=req.model_name,
+        )
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@app.post("/api/agents/swarm")
+async def api_run_swarm(req: SwarmEditRequest) -> dict[str, Any]:
+    try:
+        return await run_parallel_swarm(
+            project_id=req.project_id,
+            goal=req.goal,
+            headline_text=req.headline_text,
+            vfx_preset=req.vfx_preset,
+            voiceover_text=req.voiceover_text,
+            auto_generate_assets=req.auto_generate_assets,
+        )
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 # ---------------- Project CRUD & Media Streaming ----------------

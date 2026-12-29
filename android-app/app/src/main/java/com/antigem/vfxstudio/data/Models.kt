@@ -1,16 +1,25 @@
 package com.antigem.vfxstudio.data
 
+import org.json.JSONArray
 import org.json.JSONObject
 
 enum class StudioTab(val label: String) {
     DIRECTOR("Director"),
     TIMELINE("Timeline"),
     BROWSER("AI Browser"),
-    TERMUX("MCP & Termux")
+    TERMUX("MCP & Assets")
 }
 
 enum class MessageRole {
     USER, ASSISTANT, THINK, ACT, OBSERVE, ERROR
+}
+
+enum class AgentEngineMode(val id: String, val label: String) {
+    DIRECT_API("direct_api", "API / OmniRoute"),
+    SWARM("swarm", "4x Swarm"),
+    ANTIGRAVITY("antigravity", "Antigravity"),
+    CLAUDE_CODE("claude_code", "Claude Code"),
+    OPENCODE("opencode", "OpenCode")
 }
 
 data class ChatMessage(
@@ -30,6 +39,11 @@ data class ModelPreset(
 val DEFAULT_MCP_SERVERS: Set<String> = setOf("timeline", "vfx", "audio", "browser")
 
 val MODEL_PRESETS: List<ModelPreset> = listOf(
+    ModelPreset(
+        label = "OmniRoute",
+        baseUrl = "http://127.0.0.1:20128/v1",
+        modelName = "auto"
+    ),
     ModelPreset(
         label = "Gemini",
         baseUrl = "https://generativelanguage.googleapis.com/v1beta/openai",
@@ -52,6 +66,69 @@ val MODEL_PRESETS: List<ModelPreset> = listOf(
     )
 )
 
+data class ExternalMcpServer(
+    val id: String,
+    val name: String,
+    val url: String,
+    val apiKey: String = "",
+    val enabled: Boolean = true
+) {
+    fun toJson(): JSONObject = JSONObject().apply {
+        put("id", id)
+        put("name", name)
+        put("url", url)
+        put("apiKey", apiKey)
+        put("enabled", enabled)
+    }
+
+    companion object {
+        fun listToJson(items: List<ExternalMcpServer>): String {
+            val arr = JSONArray()
+            items.forEach { arr.put(it.toJson()) }
+            return arr.toString()
+        }
+
+        fun listFromJson(raw: String): List<ExternalMcpServer> = runCatching {
+            val arr = JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    add(
+                        ExternalMcpServer(
+                            id = o.optString("id"),
+                            name = o.optString("name"),
+                            url = o.optString("url"),
+                            apiKey = o.optString("apiKey"),
+                            enabled = o.optBoolean("enabled", true)
+                        )
+                    )
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+}
+
+data class SubagentLaneState(
+    val lane: String,
+    val label: String,
+    val status: String = "idle", // idle | running | done | error
+    val message: String = "Ready",
+    val elapsedMs: Long = 0L
+)
+
+data class CliAgentStatus(
+    val id: String,
+    val label: String,
+    val installed: Boolean,
+    val binary: String? = null
+)
+
+data class AssetCounts(
+    val luts: Int = 0,
+    val sfx: Int = 0,
+    val fonts: Int = 0
+)
+
 data class ModelSettings(
     val baseUrl: String = "https://generativelanguage.googleapis.com/v1beta/openai",
     val modelName: String = "gemini-2.5-flash",
@@ -61,7 +138,9 @@ data class ModelSettings(
     val flowUrl: String = "https://labs.google/fx/tools/flow",
     val vidsUrl: String = "https://docs.google.com/videos",
     val enabledMcpServers: Set<String> = DEFAULT_MCP_SERVERS,
-    val watchdogEnabled: Boolean = true
+    val watchdogEnabled: Boolean = true,
+    val agentMode: AgentEngineMode = AgentEngineMode.DIRECT_API,
+    val externalMcpServers: List<ExternalMcpServer> = emptyList()
 )
 
 data class McpToolSpec(

@@ -19,6 +19,11 @@ _SUBSCRIBERS: list[BroadcastFn] = []
 _EVENT_LOOP: asyncio.AbstractEventLoop | None = None
 
 
+def timeline_lock() -> threading.RLock:
+    """Return the shared reentrant lock to serialize read-modify-write timeline edits."""
+    return _LOCK
+
+
 def attach_event_loop(loop: asyncio.AbstractEventLoop) -> None:
     """Attach the FastAPI asyncio event loop for thread-safe WS broadcasting."""
     global _EVENT_LOOP
