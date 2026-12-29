@@ -21,6 +21,37 @@ data class ChatMessage(
     val timestampMs: Long = System.currentTimeMillis()
 )
 
+data class ModelPreset(
+    val label: String,
+    val baseUrl: String,
+    val modelName: String
+)
+
+val DEFAULT_MCP_SERVERS: Set<String> = setOf("timeline", "vfx", "audio", "browser")
+
+val MODEL_PRESETS: List<ModelPreset> = listOf(
+    ModelPreset(
+        label = "Gemini",
+        baseUrl = "https://generativelanguage.googleapis.com/v1beta/openai",
+        modelName = "gemini-2.5-flash"
+    ),
+    ModelPreset(
+        label = "OpenRouter",
+        baseUrl = "https://openrouter.ai/api/v1",
+        modelName = "google/gemini-2.5-flash"
+    ),
+    ModelPreset(
+        label = "Groq",
+        baseUrl = "https://api.groq.com/openai/v1",
+        modelName = "llama-3.3-70b-versatile"
+    ),
+    ModelPreset(
+        label = "Ollama",
+        baseUrl = "http://127.0.0.1:11434/v1",
+        modelName = "qwen2.5:7b"
+    )
+)
+
 data class ModelSettings(
     val baseUrl: String = "https://generativelanguage.googleapis.com/v1beta/openai",
     val modelName: String = "gemini-2.5-flash",
@@ -28,7 +59,9 @@ data class ModelSettings(
     val termuxBaseUrl: String = "http://127.0.0.1:8765",
     val activeProjectId: String = "demo_reel",
     val flowUrl: String = "https://labs.google/fx/tools/flow",
-    val vidsUrl: String = "https://docs.google.com/videos"
+    val vidsUrl: String = "https://docs.google.com/videos",
+    val enabledMcpServers: Set<String> = DEFAULT_MCP_SERVERS,
+    val watchdogEnabled: Boolean = true
 )
 
 data class McpToolSpec(

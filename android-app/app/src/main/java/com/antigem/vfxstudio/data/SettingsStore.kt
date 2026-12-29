@@ -3,8 +3,10 @@ package com.antigem.vfxstudio.data
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -23,6 +25,8 @@ class SettingsStore(private val context: Context) {
         val ACTIVE_PROJECT = stringPreferencesKey("active_project_id")
         val FLOW_URL = stringPreferencesKey("flow_url")
         val VIDS_URL = stringPreferencesKey("vids_url")
+        val ENABLED_MCPS = stringSetPreferencesKey("enabled_mcp_servers")
+        val WATCHDOG_ENABLED = booleanPreferencesKey("watchdog_enabled")
     }
 
     val settingsFlow: Flow<ModelSettings> = context.studioDataStore.data.map { prefs ->
@@ -33,7 +37,9 @@ class SettingsStore(private val context: Context) {
             termuxBaseUrl = prefs[Keys.TERMUX_URL] ?: "http://127.0.0.1:8765",
             activeProjectId = prefs[Keys.ACTIVE_PROJECT] ?: "demo_reel",
             flowUrl = prefs[Keys.FLOW_URL] ?: "https://labs.google/fx/tools/flow",
-            vidsUrl = prefs[Keys.VIDS_URL] ?: "https://docs.google.com/videos"
+            vidsUrl = prefs[Keys.VIDS_URL] ?: "https://docs.google.com/videos",
+            enabledMcpServers = prefs[Keys.ENABLED_MCPS] ?: DEFAULT_MCP_SERVERS,
+            watchdogEnabled = prefs[Keys.WATCHDOG_ENABLED] ?: true
         )
     }
 
@@ -46,12 +52,28 @@ class SettingsStore(private val context: Context) {
             prefs[Keys.ACTIVE_PROJECT] = settings.activeProjectId.trim()
             prefs[Keys.FLOW_URL] = settings.flowUrl.trim()
             prefs[Keys.VIDS_URL] = settings.vidsUrl.trim()
+            prefs[Keys.ENABLED_MCPS] = settings.enabledMcpServers
+            prefs[Keys.WATCHDOG_ENABLED] = settings.watchdogEnabled
         }
     }
 
     suspend fun setActiveProject(projectId: String) {
         context.studioDataStore.edit { prefs ->
             prefs[Keys.ACTIVE_PROJECT] = projectId.trim()
+        }
+    }
+
+    suspend fun setMcpServerEnabled(server: String, enabled: Boolean) {
+        context.studioDataStore.edit { prefs ->
+            val current = (prefs[Keys.ENABLED_MCPS] ?: DEFAULT_MCP_SERVERS).toMutableSet()
+            if (enabled) current.add(server) else current.remove(server)
+            prefs[Keys.ENABLED_MCPS] = current
+        }
+    }
+
+    suspend fun setWatchdogEnabled(enabled: Boolean) {
+        context.studioDataStore.edit { prefs ->
+            prefs[Keys.WATCHDOG_ENABLED] = enabled
         }
     }
 }

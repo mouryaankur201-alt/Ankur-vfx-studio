@@ -185,4 +185,32 @@ class TermuxClient {
             client.newCall(req).execute().close()
         }
     }
+
+    suspend fun fetchLogs(baseUrl: String, lines: Int = 80): List<String> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val req = Request.Builder()
+                    .url("${baseUrl.trimEnd('/')}/api/logs?lines=$lines")
+                    .get()
+                    .build()
+                client.newCall(req).execute().use { resp ->
+                    if (!resp.isSuccessful) return@withContext emptyList()
+                    val arr = JSONObject(resp.body?.string().orEmpty()).optJSONArray("lines")
+                        ?: return@withContext emptyList()
+                    buildList {
+                        for (i in 0 until arr.length()) add(arr.getString(i))
+                    }
+                }
+            }.getOrDefault(emptyList())
+        }
+
+    suspend fun shutdownEngine(baseUrl: String): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            val req = Request.Builder()
+                .url("${baseUrl.trimEnd('/')}/api/shutdown")
+                .post("{}".toRequestBody(jsonMedia))
+                .build()
+            client.newCall(req).execute().use { it.isSuccessful }
+        }.getOrDefault(false)
+    }
 }

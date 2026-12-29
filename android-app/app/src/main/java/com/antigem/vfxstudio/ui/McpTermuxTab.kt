@@ -19,39 +19,63 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.OpenInNew
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.antigem.vfxstudio.core.TermuxBridge
 import com.antigem.vfxstudio.data.McpToolSpec
 import com.antigem.vfxstudio.ui.theme.StudioColors
-
-private const val TERMUX_START_CMD = "cd ~/antigem-vfx-studio/termux-engine && python3 orchestrator.py"
+import kotlinx.coroutines.delay
 
 @Composable
 fun McpTermuxTab(viewModel: StudioViewModel) {
+    val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
     val health by viewModel.health.collectAsStateWithLifecycle()
+    val env by viewModel.envStatus.collectAsStateWithLifecycle()
     val projects by viewModel.projects.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
-    val tools = viewModel.allAvailableTools()
-    val clipboard = LocalClipboardManager.current
+    val logs by viewModel.engineLogs.collectAsStateWithLifecycle()
+    val serviceRunning by viewModel.serviceRunning.collectAsStateWithLifecycle()
+    val allTools = viewModel.allAvailableTools()
+
+    // Gently auto-refresh engine logs while on this tab
+    LaunchedEffect(Unit) {
+        while (true) {
+            viewModel.refreshLogs()
+            delay(3500L)
+        }
+    }
 
     LazyColumn(
         modifier = Modifier
@@ -60,12 +84,15 @@ fun McpTermuxTab(viewModel: StudioViewModel) {
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Health Card
+        // 1. Engine Health + Persistent Foreground Service Switch
         item {
             Surface(
                 color = StudioColors.Surface,
                 shape = RoundedCornerShape(14.dp),
-                border = BorderStroke(1.dp, if (health.online) StudioColors.Green.copy(0.5f) else StudioColors.Crimson.copy(0.5f)),
+                border = BorderStroke(
+                    1.dp,
+                    if (health.online) StudioColors.Green.copy(0.55f) else StudioColors.Crimson.copy(0.5f)
+                ),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {
@@ -77,32 +104,95 @@ fun McpTermuxTab(viewModel: StudioViewModel) {
                                 .background(if (health.online) StudioColors.Green else StudioColors.Crimson)
                         )
                         Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = if (health.online) "Termux Engine ONLINE (${health.latencyMs}ms)" else "Termux Engine OFFLINE",
-                            color = StudioColors.TextPrimary,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 15.sp,
-                            modifier = Modifier.weight(1f)
-                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (health.online) "Termux Engine ONLINE (${health.latencyMs}ms)" else "Termux Engine OFFLINE",
+                                color = StudioColors.TextPrimary,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 15.sp
+                            )
+                            Text(
+                                text = "${settings.termuxBaseUrl} • ${allTools.count { settings.enabledMcpServers.contains(it.server) }}/${allTools.size} tools armed",
+                                color = StudioColors.TextSecondary,
+                                fontSize = 11.sp,
+                                fontFamily = FontFamily.Monospace
+                            )
+                        }
                         IconButton(onClick = { viewModel.refreshTermuxStatus() }) {
                             Icon(Icons.Filled.Refresh, contentDescription = "Refresh", tint = StudioColors.Cyan)
                         }
                     }
-                    Text(
-                        text = "Endpoint: ${settings.termuxBaseUrl}\nWS: ${health.wsEndpoint}\nStorage: ${health.studioRoot}",
-                        color = StudioColors.TextSecondary,
-                        fontSize = 11.sp,
-                        fontFamily = FontFamily.Monospace
-                    )
-                    if (!health.error.isNullOrBlank()) {
-                        Spacer(Modifier.height(4.dp))
-                        Text(health.error!!, color = StudioColors.Crimson, fontSize = 11.sp)
+
+                    Spacer(Modifier.height(10.dp))
+
+                    // One-Tap AntiGem-style Controls
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Button(
+                            onClick = { viewModel.oneTapSetupAndStart() },
+                            colors = ButtonDefaults.buttonColors(containerColor = StudioColors.Cyan),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.weight(1.25f)
+                        ) {
+                            Icon(Icons.Filled.Build, contentDescription = null, tint = Color(0xFF001A20), modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Setup & Start", color = Color(0xFF001A20), fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        }
+                        Button(
+                            onClick = { viewModel.oneTapStartEngine() },
+                            colors = ButtonDefaults.buttonColors(containerColor = StudioColors.Green),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.weight(0.85f)
+                        ) {
+                            Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = Color.Black, modifier = Modifier.size(16.dp))
+                            Text("Start", color = Color.Black, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        }
+                        Button(
+                            onClick = { viewModel.oneTapStopEngine() },
+                            colors = ButtonDefaults.buttonColors(containerColor = StudioColors.Crimson),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.weight(0.85f)
+                        ) {
+                            Icon(Icons.Filled.Stop, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                            Text("Stop", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        }
+                    }
+
+                    Spacer(Modifier.height(10.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                "Persistent Foreground Service",
+                                color = StudioColors.TextPrimary,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                if (serviceRunning) "Active watchdog notification polling every 4s" else "Auto-monitor Termux & add notification quick controls",
+                                color = StudioColors.TextSecondary,
+                                fontSize = 10.sp
+                            )
+                        }
+                        Switch(
+                            checked = settings.watchdogEnabled,
+                            onCheckedChange = { viewModel.toggleForegroundService(it) },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = Color(0xFF001A20),
+                                checkedTrackColor = StudioColors.Cyan
+                            )
+                        )
                     }
                 }
             }
         }
 
-        // Copyable Termux Start Command
+        // 2. AntiGem-Style One-Tap Readiness Checklist
         item {
             Surface(
                 color = StudioColors.Surface,
@@ -110,39 +200,137 @@ fun McpTermuxTab(viewModel: StudioViewModel) {
                 border = BorderStroke(1.dp, StudioColors.Border),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(modifier = Modifier.padding(14.dp)) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        "Quick Termux Start Command",
+                        "One-Tap Readiness Checklist",
                         color = StudioColors.TextPrimary,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.Bold,
                         fontSize = 13.sp
                     )
-                    Spacer(Modifier.height(6.dp))
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(Color(0xFF06080D), RoundedCornerShape(8.dp))
-                            .padding(horizontal = 10.dp, vertical = 8.dp)
-                    ) {
-                        Text(
-                            text = TERMUX_START_CMD,
-                            color = StudioColors.Cyan,
-                            fontSize = 11.sp,
-                            fontFamily = FontFamily.Monospace,
+                    ChecklistRow("Termux App Installed", env.termuxInstalled, "Open") {
+                        TermuxBridge.openTermuxApp(context)
+                    }
+                    ChecklistRow("RUN_COMMAND Permission", env.runCommandGranted, "Allow") {
+                        TermuxBridge.openAppInfoSettings(context)
+                    }
+                    ChecklistRow("Shared Storage (/sdcard/AntiGemStudio)", env.storageGranted, "Grant") {
+                        TermuxBridge.openStorageSettings(context)
+                    }
+                    ChecklistRow("Battery Unrestricted", env.batteryUnrestricted, "Fix") {
+                        TermuxBridge.openBatteryOptimizationSettings(context)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = {
+                                clipboard.setText(AnnotatedString(TermuxBridge.ONE_TAP_SETUP_SCRIPT))
+                            },
+                            shape = RoundedCornerShape(8.dp),
                             modifier = Modifier.weight(1f)
-                        )
-                        IconButton(
-                            onClick = { clipboard.setText(AnnotatedString(TERMUX_START_CMD)) }
                         ) {
-                            Icon(Icons.Filled.ContentCopy, contentDescription = "Copy", tint = StudioColors.Cyan)
+                            Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(14.dp), tint = StudioColors.Cyan)
+                            Spacer(Modifier.width(4.dp))
+                            Text("Copy Setup Script", fontSize = 10.sp, color = StudioColors.Cyan)
+                        }
+                        OutlinedButton(
+                            onClick = { TermuxBridge.openTermuxApp(context) },
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(14.dp), tint = StudioColors.TextPrimary)
+                            Spacer(Modifier.width(4.dp))
+                            Text("Open Termux", fontSize = 10.sp, color = StudioColors.TextPrimary)
                         }
                     }
                 }
             }
         }
 
-        // Projects Section
+        // 3. Per-Server MCP Toggles
+        item {
+            Surface(
+                color = StudioColors.Surface,
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, StudioColors.Border),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        "MCP Server Toggles (Director Tool Access)",
+                        color = StudioColors.TextPrimary,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp
+                    )
+                    listOf(
+                        Triple("timeline", "Timeline MCP", "9 tools • clips, beats, speed ramps, layers"),
+                        Triple("vfx", "VFX & Motion MCP", "4 tools • glow flare, glitch, RGBA text, MP4"),
+                        Triple("audio", "Audio & Assets MCP", "4 tools • keyframes, scipy beats, Hindi TTS"),
+                        Triple("browser", "AI Browser MCP", "3 tools • Flow, Vids, cookie-auth downloads")
+                    ).forEach { (key, title, desc) ->
+                        val enabled = settings.enabledMcpServers.contains(key)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(title, color = StudioColors.TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                Text(desc, color = StudioColors.TextSecondary, fontSize = 10.sp)
+                            }
+                            Switch(
+                                checked = enabled,
+                                onCheckedChange = { viewModel.toggleMcpServer(key, it) },
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = Color(0xFF001A20),
+                                    checkedTrackColor = StudioColors.Green
+                                )
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // 4. Live Engine Log Console
+        item {
+            Surface(
+                color = Color(0xFF05070B),
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, StudioColors.Border),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(12.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "Live Engine Log (engine.log)",
+                            color = StudioColors.Cyan,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.weight(1f)
+                        )
+                        IconButton(onClick = { viewModel.refreshLogs() }, modifier = Modifier.size(28.dp)) {
+                            Icon(Icons.Filled.Refresh, contentDescription = "Refresh logs", tint = StudioColors.TextSecondary, modifier = Modifier.size(16.dp))
+                        }
+                        IconButton(onClick = { viewModel.clearLogs() }, modifier = Modifier.size(28.dp)) {
+                            Icon(Icons.Filled.DeleteSweep, contentDescription = "Clear logs", tint = StudioColors.TextSecondary, modifier = Modifier.size(16.dp))
+                        }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    val logText = if (logs.isEmpty()) {
+                        "No engine logs yet. Tap 'Setup & Start' or 'Start' above."
+                    } else {
+                        logs.takeLast(24).joinToString("\n")
+                    }
+                    Text(
+                        text = logText,
+                        color = Color(0xFFB7F7D4),
+                        fontSize = 10.sp,
+                        lineHeight = 14.sp,
+                        fontFamily = FontFamily.Monospace
+                    )
+                }
+            }
+        }
+
+        // 5. Projects Section
         item {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -195,24 +383,67 @@ fun McpTermuxTab(viewModel: StudioViewModel) {
             }
         }
 
-        // Connected MCP Tools List
+        // 6. Connected MCP Tools Catalog
         item {
             Text(
-                "Connected MCP Tools (${tools.size})",
+                "Connected MCP Tools (${allTools.size})",
                 color = StudioColors.TextPrimary,
                 fontWeight = FontWeight.Bold,
                 fontSize = 14.sp
             )
         }
 
-        items(tools, key = { it.qualifiedName }) { tool ->
-            ToolSpecCard(tool)
+        items(allTools, key = { it.qualifiedName }) { tool ->
+            ToolSpecCard(tool, enabled = settings.enabledMcpServers.contains(tool.server))
         }
     }
 }
 
 @Composable
-private fun ToolSpecCard(tool: McpToolSpec) {
+private fun ChecklistRow(
+    label: String,
+    ok: Boolean,
+    actionLabel: String,
+    onAction: () -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = if (ok) Icons.Filled.CheckCircle else Icons.Filled.ErrorOutline,
+            contentDescription = null,
+            tint = if (ok) StudioColors.Green else StudioColors.Amber,
+            modifier = Modifier.size(16.dp)
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = label,
+            color = StudioColors.TextPrimary,
+            fontSize = 11.sp,
+            modifier = Modifier.weight(1f)
+        )
+        if (!ok) {
+            Surface(
+                onClick = onAction,
+                color = StudioColors.SurfaceElevated,
+                shape = RoundedCornerShape(8.dp),
+                border = BorderStroke(1.dp, StudioColors.Amber)
+            ) {
+                Text(
+                    text = actionLabel,
+                    color = StudioColors.Amber,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ToolSpecCard(tool: McpToolSpec, enabled: Boolean) {
     val badgeColor = when (tool.server) {
         "timeline" -> StudioColors.Cyan
         "vfx" -> StudioColors.Crimson
@@ -220,7 +451,7 @@ private fun ToolSpecCard(tool: McpToolSpec) {
         else -> StudioColors.Purple
     }
     Surface(
-        color = StudioColors.Surface,
+        color = StudioColors.Surface.copy(alpha = if (enabled) 1f else 0.45f),
         shape = RoundedCornerShape(10.dp),
         border = BorderStroke(1.dp, StudioColors.Border),
         modifier = Modifier.fillMaxWidth()
@@ -245,8 +476,12 @@ private fun ToolSpecCard(tool: McpToolSpec) {
                     color = StudioColors.TextPrimary,
                     fontSize = 12.sp,
                     fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f)
                 )
+                if (!enabled) {
+                    Text("PAUSED", color = StudioColors.TextSecondary, fontSize = 9.sp)
+                }
             }
             if (tool.description.isNotBlank()) {
                 Spacer(Modifier.height(3.dp))

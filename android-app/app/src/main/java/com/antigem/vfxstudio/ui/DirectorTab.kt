@@ -11,8 +11,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -52,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.antigem.vfxstudio.data.ChatMessage
+import com.antigem.vfxstudio.data.MODEL_PRESETS
 import com.antigem.vfxstudio.data.MessageRole
 import com.antigem.vfxstudio.data.ModelSettings
 import com.antigem.vfxstudio.ui.theme.StudioColors
@@ -63,7 +66,7 @@ fun DirectorTab(viewModel: StudioViewModel) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val isRunning by viewModel.isAgentRunning.collectAsStateWithLifecycle()
     val health by viewModel.health.collectAsStateWithLifecycle()
-    val toolCount = viewModel.allAvailableTools().size
+    val toolCount = viewModel.activeToolsForAgent().size
 
     var input by remember { mutableStateOf("") }
     var showModelDialog by remember { mutableStateOf(false) }
@@ -325,10 +328,23 @@ private fun ModelSettingsDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    "Connect any OpenAI-compatible API (Neon, Helium, Gemini, OpenRouter, Ollama).",
+                    "Pick a preset or enter any OpenAI-compatible API (Neon, Helium, Custom).",
                     color = StudioColors.TextSecondary,
                     fontSize = 12.sp
                 )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    MODEL_PRESETS.forEach { preset ->
+                        QuickChip(preset.label) {
+                            baseUrl = preset.baseUrl
+                            modelName = preset.modelName
+                        }
+                    }
+                }
                 OutlinedTextField(
                     value = baseUrl,
                     onValueChange = { baseUrl = it },

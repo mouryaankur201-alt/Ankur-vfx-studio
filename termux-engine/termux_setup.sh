@@ -56,12 +56,30 @@ else
 fi
 
 # 3. Create shared studio directories on /sdcard
-echo "[4/5] Creating studio directory structure at ${STUDIO_ROOT}..."
+echo "[4/6] Creating studio directory structure at ${STUDIO_ROOT}..."
 mkdir -p \
   "${STUDIO_ROOT}/projects" \
   "${STUDIO_ROOT}/assets/luts" \
   "${STUDIO_ROOT}/assets/sfx" \
   "${STUDIO_ROOT}/assets/fonts"
+touch "${STUDIO_ROOT}/engine.log"
+
+# Enable Termux RUN_COMMAND intent integration for one-tap app launch
+if command -v pkg >/dev/null 2>&1; then
+  echo "[5/6] Enabling allow-external-apps for AntiGem VFX Studio one-tap control..."
+  mkdir -p "$HOME/.termux"
+  PROPS="$HOME/.termux/termux.properties"
+  if [ -f "$PROPS" ]; then
+    grep -q '^allow-external-apps' "$PROPS" \
+      && sed -i 's/^allow-external-apps.*/allow-external-apps = true/' "$PROPS" \
+      || echo 'allow-external-apps = true' >> "$PROPS"
+  else
+    echo 'allow-external-apps = true' > "$PROPS"
+  fi
+  if command -v termux-reload-settings >/dev/null 2>&1; then
+    termux-reload-settings || true
+  fi
+fi
 
 # 4. Generate a starter cinematic .cube LUT if none exist
 if [ ! -f "${STUDIO_ROOT}/assets/luts/teal_orange_moody.cube" ]; then
@@ -98,7 +116,7 @@ PY
 fi
 
 # 5. Print launch instruction
-echo "[5/5] Setup complete!"
+echo "[6/6] Setup complete!"
 echo ""
 echo "Start AntiGem VFX Engine with:"
 echo "  cd \"$(cd "$(dirname "$0")" && pwd)\" && python3 orchestrator.py"
@@ -106,3 +124,4 @@ echo ""
 echo "Server listens on: http://127.0.0.1:8765"
 echo "WebSocket stream:  ws://127.0.0.1:8765/ws/timeline"
 echo "Shared media root: ${STUDIO_ROOT}"
+echo "Engine log file:   ${STUDIO_ROOT}/engine.log"

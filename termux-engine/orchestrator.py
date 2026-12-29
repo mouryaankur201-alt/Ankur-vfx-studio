@@ -227,6 +227,33 @@ async def api_assets() -> dict[str, Any]:
     return audio_assets_mcp.list_local_sfx_impl()
 
 
+@app.get("/api/logs")
+async def api_logs(lines: int = 80) -> dict[str, Any]:
+    log_path = STUDIO_ROOT / "engine.log"
+    if not log_path.is_file():
+        return {"log_path": str(log_path), "lines": []}
+    content = log_path.read_text(encoding="utf-8", errors="ignore").splitlines()
+    safe_n = max(1, min(400, int(lines)))
+    return {"log_path": str(log_path), "lines": content[-safe_n:]}
+
+
+@app.post("/api/shutdown")
+async def api_shutdown() -> dict[str, Any]:
+    import os
+    import signal
+    import threading
+
+    def _exit_soon() -> None:
+        import time
+
+        time.sleep(0.35)
+        os.kill(os.getpid(), signal.SIGTERM)
+
+    emit_event({"event": "agent_log", "phase": "info", "message": "Engine shutting down..."})
+    threading.Thread(target=_exit_soon, daemon=True).start()
+    return {"status": "shutting_down"}
+
+
 # ---------------- Project CRUD & Media Streaming ----------------
 
 
